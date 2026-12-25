@@ -56,6 +56,15 @@
 
 #include "Portability.h"
 
+#if defined(__APPLE__)
+// simee: names macOS lacks. No real-time signal range (SIGRTMAX is simee_darwin_compat.h's),
+// no O_DIRECT (0: no flag), and sysconf names that sysconf() rejects with EINVAL.
+#define SIGRTMIN SIGRTMAX
+#define O_DIRECT 0
+#define _SC_AVPHYS_PAGES (-1)
+#define _SC_2_C_VERSION (-1)
+#endif
+
 static void initConstant(JNIEnv* env, jclass c, const char* fieldName, int value) {
     jfieldID field = env->GetStaticFieldID(c, fieldName, "I");
     env->SetStaticIntField(c, field, value);

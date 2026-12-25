@@ -64,7 +64,12 @@ JNIEXPORT jboolean JNICALL FileDescriptor_isSocket(jint fd) {
     // BEGIN Android-changed: isSocket - do not clear socket error code
     int domain;
     socklen_t domain_length = sizeof(domain);
+#if defined(__APPLE__)
+    // simee: macOS has no SO_DOMAIN; SO_TYPE answers for any socket and leaves its error alone.
+    return TEMP_FAILURE_RETRY(getsockopt(fd, SOL_SOCKET, SO_TYPE, &domain, &domain_length)) == 0;
+#else
     return TEMP_FAILURE_RETRY(getsockopt(fd, SOL_SOCKET, SO_DOMAIN, &domain, &domain_length)) == 0;
+#endif
     // END Android-changed: isSocket - do not clear socket error code
 }
 

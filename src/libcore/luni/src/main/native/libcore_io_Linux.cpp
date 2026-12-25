@@ -78,6 +78,44 @@
 #include "ScopedByteBufferArray.h"
 #include "ScopedMsghdr.h"
 
+#if defined(__APPLE__)
+// simee: the Linux calls this file makes, on macOS. Linux-only ones fail with ENOSYS.
+#include <pthread.h>
+#include <sys/xattr.h>
+namespace {
+inline int simee_fdatasync(int fd) { return fsync(fd); }
+inline ssize_t simee_getxattr(const char* path, const char* name, void* value, size_t size) {
+    return getxattr(path, name, value, size, 0, 0);
+}
+inline ssize_t simee_listxattr(const char* path, char* list, size_t size) {
+    return listxattr(path, list, size, 0);
+}
+inline int simee_removexattr(const char* path, const char* name) {
+    return removexattr(path, name, 0);
+}
+inline int simee_setxattr(const char* path, const char* name, const void* value, size_t size,
+                          int flags) {
+    return setxattr(path, name, value, size, 0, flags);
+}
+inline int simee_mincore(void* addr, size_t length, unsigned char* vec) {
+    return mincore(addr, length, reinterpret_cast<char*>(vec));
+}
+inline int simee_posix_fallocate64(int, off_t, off_t) { return ENOSYS; }
+inline ssize_t simee_splice(int, jlong*, int, jlong*, size_t, unsigned int) {
+    errno = ENOSYS;
+    return -1;
+}
+}  // namespace
+#define fdatasync simee_fdatasync
+#define getxattr simee_getxattr
+#define listxattr simee_listxattr
+#define removexattr simee_removexattr
+#define setxattr simee_setxattr
+#define mincore simee_mincore
+#define posix_fallocate64 simee_posix_fallocate64
+#define splice simee_splice
+#endif
+
 
 #ifndef __unused
 #define __unused __attribute__((__unused__))
@@ -1609,6 +1647,11 @@ static jobject Linux_getsockoptUcred(JNIEnv* env, jobject, jobject javaFd, jint 
 static jint Linux_nativeGettid() {
 #if defined(__BIONIC__)
   return TEMP_FAILURE_RETRY(gettid());
+#elif defined(__APPLE__)
+  // simee: the id ART's GetTid() uses on macOS
+  uint64_t tid;
+  pthread_threadid_np(nullptr, &tid);
+  return static_cast<jint>(tid);
 #else
   return syscall(__NR_gettid);
 #endif
@@ -1926,7 +1969,13 @@ static jobject Linux_memfd_create(JNIEnv* env, jobject, jstring javaName, jint f
     if (name.c_str() == NULL) {
         return NULL;
     }
+#if defined(__APPLE__)
+    (void)flags;
+    errno = ENOSYS;  // simee: no memfd on macOS
+    int fd = throwIfMinusOne(env, "memfd_create", -1);
+#else
     int fd = throwIfMinusOne(env, "memfd_create", syscall(__NR_memfd_create, name.c_str(), flags));
+#endif
     return createFileDescriptorIfOpen(env, fd);
 }
 
@@ -2662,8 +2711,8 @@ static jobject Linux_statvfs(JNIEnv* env, jobject, jstring javaPath) {
 
 static jstring Linux_strerror(JNIEnv* env, jobject, jint errnum) {
     char buffer[BUFSIZ];
-#ifdef ANDROID_HOST_MUSL
-    /* musl only provides the posix version of strerror_r that returns int */
+#if defined(ANDROID_HOST_MUSL) || defined(__APPLE__)
+    /* musl (and macOS) only provides the posix version of strerror_r that returns int */
     int ret = strerror_r(errnum, buffer, sizeof(buffer));
     if (ret != 0) {
       return env->NewStringUTF(android::base::StringPrintf("Unknown error %d", errnum).c_str());

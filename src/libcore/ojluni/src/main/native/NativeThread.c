@@ -46,6 +46,11 @@
   #else
     #define INTERRUPT_SIGNAL (__SIGRTMIN + 2)
   #endif
+// simee: macOS, as libcore's other natives build it: SIGRTMAX - 2 (see simee_darwin_compat.h).
+#elif defined(__APPLE__)
+  #include <pthread.h>
+  #include <signal.h>
+  #define INTERRUPT_SIGNAL (SIGRTMAX - 2)
 #elif __solaris__
   #include <thread.h>
   #include <signal.h>
