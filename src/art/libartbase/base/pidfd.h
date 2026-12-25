@@ -33,6 +33,12 @@ namespace art {
 [[maybe_unused]] static android::base::unique_fd PidfdOpen(pid_t pid, uint32_t flags) {
 #ifdef __BIONIC__
   return android::base::unique_fd(pidfd_open(pid, flags));
+#elif defined(__APPLE__)
+  // No pidfds on macOS: callers fall back to waitpid().
+  (void)pid;
+  (void)flags;
+  errno = ENOSYS;
+  return android::base::unique_fd(-1);
 #else
   // There is no glibc wrapper for pidfd_open.
   return android::base::unique_fd(syscall(SYS_pidfd_open, pid, flags));

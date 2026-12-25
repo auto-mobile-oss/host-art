@@ -36,6 +36,20 @@ extern "C" void art_quick_implicit_suspend();
 // ARM64 specific fault handler functions.
 //
 
+#if defined(__APPLE__)
+// Darwin's uc_mcontext points to the state, and arm64's thread state {x0-x28, fp, lr, sp, pc}
+// lines up with Linux's {regs[31], sp, pc}.
+struct DarwinMcontext {
+  uint64_t regs[31];
+  uint64_t sp;
+  uint64_t pc;
+};
+static_assert(sizeof(DarwinMcontext) <= sizeof(__darwin_arm_thread_state64));
+#define ART_MCONTEXT(uc) reinterpret_cast<DarwinMcontext*>(&(uc)->uc_mcontext->__ss)
+#else
+#define ART_MCONTEXT(uc) reinterpret_cast<mcontext_t*>(&(uc)->uc_mcontext)
+#endif
+
 namespace art HIDDEN {
 
 uintptr_t FaultManager::GetFaultPc(siginfo_t* siginfo, void* context) {
@@ -48,7 +62,7 @@ uintptr_t FaultManager::GetFaultPc(siginfo_t* siginfo, void* context) {
   }
 
   ucontext_t* uc = reinterpret_cast<ucontext_t*>(context);
-  mcontext_t* mc = reinterpret_cast<mcontext_t*>(&uc->uc_mcontext);
+  auto* mc = ART_MCONTEXT(uc);
   if (mc->sp == 0) {
     VLOG(signals) << "Missing SP";
     return 0u;
@@ -58,7 +72,7 @@ uintptr_t FaultManager::GetFaultPc(siginfo_t* siginfo, void* context) {
 
 uintptr_t FaultManager::GetFaultSp(void* context) {
   ucontext_t* uc = reinterpret_cast<ucontext_t*>(context);
-  mcontext_t* mc = reinterpret_cast<mcontext_t*>(&uc->uc_mcontext);
+  auto* mc = ART_MCONTEXT(uc);
   return mc->sp;
 }
 
@@ -75,7 +89,7 @@ bool NullPointerHandler::Action([[maybe_unused]] int sig, siginfo_t* info, void*
   // that the handler can get the needed data from the Nterp frame.
 
   ucontext_t* uc = reinterpret_cast<ucontext_t*>(context);
-  mcontext_t* mc = reinterpret_cast<mcontext_t*>(&uc->uc_mcontext);
+  auto* mc = ART_MCONTEXT(uc);
   ArtMethod** sp = reinterpret_cast<ArtMethod**>(mc->sp);
   uintptr_t return_pc = mc->pc + 4u;
   if (!IsValidMethod(*sp) || !IsValidReturnPc(sp, return_pc)) {
@@ -105,7 +119,7 @@ bool SuspensionHandler::Action([[maybe_unused]] int sig,
       0xf9400000 | (kSuspendCheckRegister << 5) | (kSuspendCheckRegister << 0);
 
   ucontext_t* uc = reinterpret_cast<ucontext_t*>(context);
-  mcontext_t* mc = reinterpret_cast<mcontext_t*>(&uc->uc_mcontext);
+  auto* mc = ART_MCONTEXT(uc);
 
   uint32_t inst = *reinterpret_cast<uint32_t*>(mc->pc);
   VLOG(signals) << "checking suspend; inst: " << std::hex << inst << " checkinst: " << checkinst;
@@ -141,7 +155,7 @@ void FaultManager::SuspendFaster(siginfo_t* info, void* context) {
     return;
   }
   ucontext_t* uc = reinterpret_cast<ucontext_t*>(context);
-  mcontext_t* mc = reinterpret_cast<mcontext_t*>(&uc->uc_mcontext);
+  auto* mc = ART_MCONTEXT(uc);
   mc->regs[kSuspendCheckRegister] = reinterpret_cast<uintptr_t>(static_cast<void*>(nullptr));
   VLOG(signals) << "Accelerating suspension";
 }
@@ -150,14 +164,18 @@ bool StackOverflowHandler::Action([[maybe_unused]] int sig,
                                   [[maybe_unused]] siginfo_t* info,
                                   void* context) {
   ucontext_t* uc = reinterpret_cast<ucontext_t*>(context);
-  mcontext_t* mc = reinterpret_cast<mcontext_t*>(&uc->uc_mcontext);
+  auto* mc = ART_MCONTEXT(uc);
   VLOG(signals) << "stack overflow handler with sp at " << std::hex << &uc;
   VLOG(signals) << "sigcontext: " << std::hex << mc;
 
   uintptr_t sp = mc->sp;
   VLOG(signals) << "sp: " << std::hex << sp;
 
+#if defined(__APPLE__)
+  uintptr_t fault_addr = uc->uc_mcontext->__es.__far;
+#else
   uintptr_t fault_addr = mc->fault_address;
+#endif
   VLOG(signals) << "fault_addr: " << std::hex << fault_addr;
   VLOG(signals) << "checking for stack overflow, sp: " << std::hex << sp <<
       ", fault_addr: " << fault_addr;

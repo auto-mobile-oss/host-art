@@ -124,6 +124,9 @@ WARN_UNUSED bool FlushCpuCaches(void* begin, void* end);
 
 #if defined(__linux__)
 bool IsKernelVersionAtLeast(int reqd_major, int reqd_minor);
+#else
+// Not Linux: no Linux kernel features (simee's macOS build).
+inline bool IsKernelVersionAtLeast(int, int) { return false; }
 #endif
 
 // On some old kernels, a cache operation may segfault.

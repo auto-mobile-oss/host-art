@@ -126,7 +126,7 @@ static constexpr bool kHostStaticBuildEnabled = false;
 #ifdef ART_PAGE_SIZE_AGNOSTIC
 inline ALWAYS_INLINE size_t GetPageSizeSlow() {
   static_assert(kPageSizeAgnostic, "The dynamic version is only for page size agnostic build");
-#ifdef __linux__
+#if defined(__linux__) || defined(__APPLE__)  // simee: macOS arm64 pages are 16 KiB
   static const size_t page_size = sysconf(_SC_PAGE_SIZE);
 #else
   static const size_t page_size = 4096;

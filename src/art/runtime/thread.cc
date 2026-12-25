@@ -2143,7 +2143,11 @@ void Thread::DumpState(std::ostream& os, const Thread* thread, pid_t tid) {
     }
   }
 
+#if defined(__APPLE__)
+  int scheduler = SCHED_OTHER;  // macOS has no sched_getscheduler()
+#else
   int scheduler = sched_getscheduler(tid);
+#endif
   const char* sched_name = nullptr;
   if (scheduler == SCHED_FIFO) {
     sched_name = " SCHED_FIFO!";
@@ -5157,6 +5161,11 @@ int Thread::NicenessToPriority(int niceness) {
 }
 
 int Thread::SetNativeNiceness(int niceness) {
+#if defined(__APPLE__)
+  // simee: macOS has no per-thread niceness (setpriority takes a process id).
+  (void)niceness;
+  return 0;
+#endif
   int ret = setpriority(PRIO_PROCESS, static_cast<id_t>(GetTid()), niceness);
   if (ret == 0) {
     return 0;
@@ -5167,6 +5176,9 @@ int Thread::SetNativeNiceness(int niceness) {
 }
 
 int Thread::GetNativeNiceness() const {
+#if defined(__APPLE__)
+  return 0;  // simee: see SetNativeNiceness
+#endif
   errno = 0;
   int niceness = getpriority(PRIO_PROCESS, static_cast<id_t>(GetTid()));
   CHECK(niceness != -1 || errno == 0) << " " << strerror(errno);

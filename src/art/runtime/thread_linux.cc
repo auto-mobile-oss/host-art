@@ -33,8 +33,8 @@ static void SigAltStack(stack_t* new_stack, stack_t* old_stack) {
 // handler or do a stack unwind, this is too small.  We allocate 32K
 // instead of the minimum signal stack size.
 // TODO: We shouldn't do logging (with locks) in signal handlers.
-static constexpr int kHostAltSigStackSize =
-    32 * KB < MINSIGSTKSZ ? MINSIGSTKSZ : 32 * KB;
+// glibc 2.34+ makes MINSIGSTKSZ a sysconf() call under _GNU_SOURCE; 32K is above it everywhere.
+static constexpr int kHostAltSigStackSize = 32 * KB;
 
 void Thread::SetUpAlternateSignalStack() {
   // Create and set an alternate signal stack.

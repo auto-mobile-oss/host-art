@@ -141,6 +141,9 @@ static void lookup_libc_symbol(T* output, T wrapper, const char* name) {
   constexpr const char* libc_name = "libc.so.6";
 #elif defined(ANDROID_HOST_MUSL)
   constexpr const char* libc_name = "libc_musl.so";
+#elif defined(__APPLE__)
+  // simee: the real sigaction/sigprocmask, behind this executable's own
+  constexpr const char* libc_name = "/usr/lib/libSystem.B.dylib";
 #else
 #error unsupported libc: not bionic or glibc?
 #endif
@@ -319,7 +322,7 @@ class SignalChain {
     //
     // [1] https://github.com/mpe/linux-fullhistory/commit/c0f806c86fc8b07ad426df023f1a4bb0e53c64f6
     // [2] https://lore.kernel.org/linux-arm-kernel/cover.1605235762.git.pcc@google.com/
-#if !defined(__BIONIC__)
+#if !defined(__BIONIC__) && !defined(__APPLE__)  // simee: macOS has no sa_restorer
 #define SA_RESTORER 0x04000000
 #endif
     kernel_supported_flags_ = SA_NOCLDSTOP | SA_NOCLDWAIT | SA_SIGINFO | SA_ONSTACK | SA_RESTART |

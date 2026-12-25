@@ -33,7 +33,8 @@
 #include "base/macros.h"
 #include "locks.h"
 
-#if defined(__linux__)
+#if defined(__linux__) || defined(__APPLE__)
+// macOS: futexes over os_sync_wait_on_address (simee's <linux/futex.h> shim)
 #define ART_USE_FUTEXES 1
 #else
 #define ART_USE_FUTEXES 0

@@ -23,7 +23,27 @@
 
 #include "base/macros.h"
 
-#if defined(__GLIBC__) || defined(ANDROID_HOST_MUSL)
+#if defined(__APPLE__)
+#include <errno.h>
+#include <string.h>
+// macOS has sigwait() but no sigwaitinfo(): fill in the signal number only.
+static inline int SimeeSigwaitinfo(const sigset_t* set, siginfo_t* info) {
+  int sig = 0;
+  int r = sigwait(set, &sig);
+  if (r != 0) {
+    errno = r;
+    return -1;
+  }
+  if (info != nullptr) {
+    memset(info, 0, sizeof(*info));
+    info->si_signo = sig;
+  }
+  return sig;
+}
+#define sigwaitinfo SimeeSigwaitinfo
+#endif
+
+#if defined(__GLIBC__) || defined(ANDROID_HOST_MUSL) || defined(__APPLE__)
 #define sigset64_t sigset_t
 #define sigemptyset64 sigemptyset
 #define sigaddset64 sigaddset

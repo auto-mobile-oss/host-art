@@ -119,8 +119,10 @@ static std::ostream& PrintSignalInfo(std::ostream& os, siginfo_t* info) {
      << " (" << SignalCodeName(info->si_signo, info->si_code) << ")";
   if (info->si_signo == SIGSEGV || info->si_signo == SIGBUS) {
     os << "\n" << "  si_addr: " << info->si_addr;
+#if !defined(__APPLE__)
   } else if (info->si_signo == SIGSYS) {
     os << "\n" << " si_syscall: " << info->si_syscall;
+#endif
   }
   return os;
 }

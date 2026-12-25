@@ -4465,6 +4465,12 @@ void MarkCompact::KernelPreparation() {
 }
 
 bool MarkCompact::SigsysHandler(siginfo_t* info, void* context) {
+#if defined(__APPLE__)
+  // No seccomp, and no userfaultfd collector, on macOS.
+  (void)info;
+  (void)context;
+  return false;
+#else
 // Arch-specific register access
 #if defined(__aarch64__)
 #define REG(ctxt, reg)  ((ctxt)->uc_mcontext.regs[(reg)])
@@ -4500,6 +4506,7 @@ bool MarkCompact::SigsysHandler(siginfo_t* info, void* context) {
     }
   }
   return false;
+#endif
 }
 
 bool MarkCompact::SigbusHandler(siginfo_t* info) {
