@@ -101,6 +101,22 @@ inline int simee_setxattr(const char* path, const char* name, const void* value,
 inline int simee_mincore(void* addr, size_t length, unsigned char* vec) {
     return mincore(addr, length, reinterpret_cast<char*>(vec));
 }
+// Only macOS 27's SDK declares pipe2, so earlier systems may not have it. Another thread's fork
+// between the two calls can still inherit the descriptors.
+inline int simee_pipe2(int fds[2], int flags) {
+    if (pipe(fds) == -1) return -1;
+    for (int i = 0; i < 2; ++i) {
+        if (((flags & O_CLOEXEC) != 0 && fcntl(fds[i], F_SETFD, FD_CLOEXEC) == -1) ||
+            ((flags & O_NONBLOCK) != 0 && fcntl(fds[i], F_SETFL, O_NONBLOCK) == -1)) {
+            int error = errno;
+            close(fds[0]);
+            close(fds[1]);
+            errno = error;
+            return -1;
+        }
+    }
+    return 0;
+}
 inline int simee_posix_fallocate64(int, off_t, off_t) { return ENOSYS; }
 inline ssize_t simee_splice(int, jlong*, int, jlong*, size_t, unsigned int) {
     errno = ENOSYS;
@@ -113,6 +129,7 @@ inline ssize_t simee_splice(int, jlong*, int, jlong*, size_t, unsigned int) {
 #define removexattr simee_removexattr
 #define setxattr simee_setxattr
 #define mincore simee_mincore
+#define pipe2 simee_pipe2
 #define posix_fallocate64 simee_posix_fallocate64
 #define splice simee_splice
 #endif
