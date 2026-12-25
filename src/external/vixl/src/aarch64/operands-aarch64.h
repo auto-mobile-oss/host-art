@@ -445,6 +445,16 @@ class MemOperand {
 
   void AddOffset(int64_t offset);
 
+  // simee: bits 32-47 of the base register's address, where the register holds an ART heap
+  // reference, a 32-bit offset into the heap window (art/libartbase/base/casts.h). The macro
+  // assembler's loads and stores write them with a `movk` first; 0 (the default) means no window.
+  MemOperand WithBaseHigh(uint32_t high) const {
+    MemOperand result = *this;
+    result.base_high_ = high;
+    return result;
+  }
+  uint32_t GetBaseHigh() const { return base_high_; }
+
   bool IsValid() const {
     return base_.IsValid() &&
            ((addrmode_ == Offset) || (addrmode_ == PreIndex) ||
@@ -468,6 +478,7 @@ class MemOperand {
   Shift shift_;
   Extend extend_;
   unsigned shift_amount_;
+  uint32_t base_high_ = 0;
 };
 
 // SVE supports memory operands which don't make sense to the core ISA, such as

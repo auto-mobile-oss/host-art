@@ -2007,6 +2007,7 @@ void MacroAssembler::LoadStoreMacro(const CPURegister& rt,
   //  * up to 4 instructions to materialise the constant
   //  * 1 instruction to update the base
   MacroEmissionCheckScope guard(this);
+  if (addr.GetBaseHigh() != 0) movk(addr.GetBaseRegister(), addr.GetBaseHigh(), 32);
 
   int64_t offset = addr.GetOffset();
   unsigned access_size = CalcLSDataSize(op);
@@ -2058,6 +2059,7 @@ void MacroAssembler::LoadStorePairMacro(const CPURegister& rt,
   //  * up to 4 instructions to materialise the constant
   //  * 1 instruction to update the base
   MacroEmissionCheckScope guard(this);
+  if (addr.GetBaseHigh() != 0) movk(addr.GetBaseRegister(), addr.GetBaseHigh(), 32);
 
   int64_t offset = addr.GetOffset();
   unsigned access_size = CalcLSPairDataSize(op);
