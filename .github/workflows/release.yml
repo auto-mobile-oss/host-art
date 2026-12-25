@@ -1,0 +1,78 @@
+name: release
+
+# Builds the runtime for an Apple silicon Mac from a source archive of the commit, checks it, and
+# for a tag publishes it as that tag's release, the one simee installs. A pull request, or a run by
+# hand, builds and checks only. simee pins the release by size and SHA-256: the run's summary has them.
+on:
+  push:
+    tags: ["art-*"]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: release-${{ github.ref }}
+
+permissions:
+  contents: read
+
+jobs:
+  macos-arm64:
+    runs-on: macos-26
+    timeout-minutes: 120
+    permissions:
+      contents: write # the release, for a tag
+    env:
+      RELEASE: ${{ github.ref_type == 'tag' && github.ref_name || 'art-0.0.0_r0-0' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: The release name is new
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [[ $RELEASE =~ ^art-[0-9]+\.[0-9]+\.[0-9]+_r[0-9]+-[0-9]+$ ]] || { echo "not a release name: $RELEASE"; exit 1; }
+          if gh release view "$RELEASE" >/dev/null 2>&1; then
+            echo "$RELEASE is published already; use the next number"
+            exit 1
+          fi
+      - name: Take a source archive, as someone who downloads the source does
+        run: |
+          mkdir "$RUNNER_TEMP/source"
+          git archive --format=tar HEAD | tar -x -C "$RUNNER_TEMP/source"
+          rm -rf "${GITHUB_WORKSPACE:?}"/src
+      - name: Build
+        run: |
+          export JAVA_HOME=$JAVA_HOME_21_arm64 PATH=$JAVA_HOME_21_arm64/bin:$PATH
+          command -v ninja >/dev/null || brew install --quiet ninja
+          "$RUNNER_TEMP/source/build/build.sh" "$RUNNER_TEMP/art"
+      - name: Check it
+        run: |
+          export JAVA_HOME=$JAVA_HOME_21_arm64 PATH=$JAVA_HOME_21_arm64/bin:$PATH
+          "$RUNNER_TEMP/source/build/smoke/smoke.sh" "$RUNNER_TEMP/art"
+      - name: Pack
+        run: |
+          export JAVA_HOME=$JAVA_HOME_21_arm64 PATH=$JAVA_HOME_21_arm64/bin:$PATH
+          "$RUNNER_TEMP/source/build/package.sh" "$RUNNER_TEMP/art" "$RELEASE" "$RUNNER_TEMP/dist" | tee "$RUNNER_TEMP/pin"
+          { echo '### Pin'; echo '```'; cat "$RUNNER_TEMP/pin"; echo '```'; } >>"$GITHUB_STEP_SUMMARY"
+      - name: The packed one runs
+        run: |
+          export JAVA_HOME=$JAVA_HOME_21_arm64 PATH=$JAVA_HOME_21_arm64/bin:$PATH
+          mkdir "$RUNNER_TEMP/try"
+          tar -xzf "$RUNNER_TEMP"/dist/*.tar.gz -C "$RUNNER_TEMP/try"
+          rm -rf "$RUNNER_TEMP/art/out"
+          "$RUNNER_TEMP/source/build/smoke/smoke.sh" "$RUNNER_TEMP/art" "$RUNNER_TEMP/try/$RELEASE"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ env.RELEASE }}
+          path: ${{ runner.temp }}/dist/
+          retention-days: 14
+      - name: Publish the release
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          printf '%s\n' "Android's runtime for Apple silicon Macs, built by the simee project from Android's sources. Not an official Android build." "" \
+            "The complete source is this tag. The archive's LICENSES/ directory has the licenses." "" '```' "$(cat "$RUNNER_TEMP/pin")" '```' >"$RUNNER_TEMP/notes"
+          gh release create "$RELEASE" --verify-tag --title "$RELEASE" --notes-file "$RUNNER_TEMP/notes" "$RUNNER_TEMP"/dist/*.tar.gz
