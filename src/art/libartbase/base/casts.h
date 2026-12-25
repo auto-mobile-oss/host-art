@@ -29,6 +29,24 @@
 
 namespace art {
 
+// simee: with ART_HEAP_WINDOW, 32-bit heap references are offsets into a 4 GB-aligned window
+// at art_heap_window_base (MemMap::Init picks it) instead of addresses below 4 GB, for hosts
+// that reserve the low 4 GB (macOS arm64's __PAGEZERO). Truncating a window address gives its
+// offset; adding the base back gives the address. 0 stays null.
+#ifndef ART_HEAP_WINDOW
+#define ART_HEAP_WINDOW 0
+#endif
+#if ART_HEAP_WINDOW
+extern "C" __attribute__((visibility("default"))) uintptr_t art_heap_window_base;
+#endif
+inline uintptr_t HeapWindowBase() {
+#if ART_HEAP_WINDOW
+  return art_heap_window_base;
+#else
+  return 0u;
+#endif
+}
+
 // Use implicit_cast as a safe version of static_cast or const_cast
 // for upcasting in the type hierarchy (i.e. casting a pointer to Foo
 // to a pointer to SuperclassOfFoo or casting a pointer to Foo to
@@ -163,7 +181,11 @@ inline Dest reinterpret_cast32(Source source) {
   static_assert(std::is_pointer_v<Dest>, "Dest must be a pointer.");
   // Check that we don't lose any non-0 bits here.
   static_assert(sizeof(uintptr_t) >= sizeof(Source), "Expecting at least 32-bit pointers.");
-  return reinterpret_cast<Dest>(static_cast<uintptr_t>(static_cast<uint32_t>(source)));
+  uintptr_t bits = static_cast<uintptr_t>(static_cast<uint32_t>(source));
+  if (ART_HEAP_WINDOW && bits != 0u) {
+    bits |= HeapWindowBase();
+  }
+  return reinterpret_cast<Dest>(bits);
 }
 
 template <typename Dest, typename Source>
@@ -172,6 +194,9 @@ inline Dest reinterpret_cast32(Source* ptr) {
   static_assert(std::is_same_v<Dest, int32_t> || std::is_same_v<Dest, uint32_t>,
                 "Dest must be int32_t or uint32_t.");
   static_assert(sizeof(uintptr_t) >= sizeof(Dest), "Expecting at least 32-bit pointers.");
+  if (ART_HEAP_WINDOW) {
+    return static_cast<Dest>(static_cast<uint32_t>(reinterpret_cast<uintptr_t>(ptr)));
+  }
   return static_cast<Dest>(dchecked_integral_cast<uint32_t>(reinterpret_cast<uintptr_t>(ptr)));
 }
 

@@ -698,6 +698,10 @@ bool ParsedOptions::DoParse(const RuntimeOptions& options,
     use_default_bootclasspath = false;
   }
 
+#if ART_HEAP_WINDOW
+  // simee: compiled code (JIT, nterp) doesn't know the heap window yet: interpret only.
+  args.Set(M::Interpret, true);
+#endif
   if (args.GetOrDefault(M::Interpret)) {
     if (args.Exists(M::UseJitCompilation) && *args.Get(M::UseJitCompilation)) {
       Usage("-Xusejit:true and -Xint cannot be specified together\n");

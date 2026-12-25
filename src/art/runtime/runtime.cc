@@ -1606,7 +1606,8 @@ bool Runtime::Init(RuntimeArgumentMap&& runtime_options_in) {
   //       is out-of-the-way enough that it should not collide with boot image mapping.
   // Note: Don't request an error message. That will lead to a maps dump in the case of failure,
   //       leading to logspam.
-  {
+  // simee: not with the heap window, where the low 4 GB may not be mappable (macOS arm64).
+  if (!ART_HEAP_WINDOW) {
     const uintptr_t sentinel_addr =
         RoundDown(static_cast<uintptr_t>(Context::kBadGprBase), gPageSize);
     protected_fault_page_ = MemMap::MapAnonymous("Sentinel fault page",

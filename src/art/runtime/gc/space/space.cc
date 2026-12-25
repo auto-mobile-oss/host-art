@@ -81,9 +81,10 @@ DiscontinuousSpace::DiscontinuousSpace(const std::string& name,
     Space(name, gc_retention_policy) {
   // TODO: Fix this if we ever support objects not in the low 32 bit.
   const size_t capacity = static_cast<size_t>(std::numeric_limits<uint32_t>::max());
-  live_bitmap_ = accounting::LargeObjectBitmap::Create("large live objects", nullptr, capacity);
+  uint8_t* window = reinterpret_cast<uint8_t*>(HeapWindowBase());  // simee: the heap window
+  live_bitmap_ = accounting::LargeObjectBitmap::Create("large live objects", window, capacity);
   CHECK(live_bitmap_.IsValid());
-  mark_bitmap_ = accounting::LargeObjectBitmap::Create("large marked objects", nullptr, capacity);
+  mark_bitmap_ = accounting::LargeObjectBitmap::Create("large marked objects", window, capacity);
   CHECK(mark_bitmap_.IsValid());
 }
 

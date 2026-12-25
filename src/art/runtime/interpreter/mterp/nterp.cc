@@ -35,7 +35,11 @@ namespace art HIDDEN {
 namespace interpreter {
 
 bool IsNterpSupported() {
-#ifdef ART_USE_RESTRICTED_MODE
+#if ART_HEAP_WINDOW
+  // simee: nterp's assembly reads 32-bit references as addresses; the heap window needs the
+  // switch interpreter until nterp adds the window base.
+  return false;
+#elif defined(ART_USE_RESTRICTED_MODE)
   // TODO(Simulator): Support Nterp.
   // Nterp uses the native stack and quick stack frame layout; this will be a complication
   // for the simulator mode. We should use switch interpreter only for now.

@@ -135,7 +135,12 @@ uintptr_t CreateStartPos(uint64_t input, size_t page_size) {
 }
 #endif
 
+static uintptr_t WindowEnd() { return HeapWindowBase() + 4 * GB; }
+
 static uintptr_t GenerateNextMemPos(size_t page_size) {
+  if (ART_HEAP_WINDOW) {
+    return HeapWindowBase() + LOW_MEM_START;
+  }
 #ifdef __BIONIC__
   uint64_t random_data;
   arc4random_buf(&random_data, sizeof(random_data));
@@ -148,6 +153,22 @@ static uintptr_t GenerateNextMemPos(size_t page_size) {
 }
 
 uintptr_t MemMap::next_mem_pos_;
+#endif
+
+#if ART_HEAP_WINDOW
+uintptr_t art_heap_window_base = 0u;
+
+// Picks a free 4 GB-aligned 4 GB range for the heap window: reserve 8 GB anywhere, keep its
+// aligned half's address, give it all back. Before any other thread maps memory.
+static void InitHeapWindow() {
+  if (art_heap_window_base != 0u) {
+    return;
+  }
+  void* r = mmap(nullptr, 8 * GB, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
+  CHECK(r != MAP_FAILED) << "heap window: can't reserve 8 GB";
+  art_heap_window_base = RoundUp(reinterpret_cast<uintptr_t>(r), 4 * GB);
+  munmap(r, 8 * GB);
+}
 #endif
 
 // Return true if the address range is contained in a single memory map by either reading
@@ -267,7 +288,8 @@ void* MemMap::TryMemMapLow4GB(void* ptr,
   if (actual != MAP_FAILED) {
     // Since we didn't use MAP_FIXED the kernel may have mapped it somewhere not in the low
     // 4GB. If this is the case, unmap and retry.
-    if (reinterpret_cast<uintptr_t>(actual) + page_aligned_byte_count >= 4 * GB) {
+    if (reinterpret_cast<uintptr_t>(actual) < HeapWindowBase() ||
+        reinterpret_cast<uintptr_t>(actual) + page_aligned_byte_count >= WindowEnd()) {
       TargetMUnmap(actual, page_aligned_byte_count);
       actual = MAP_FAILED;
     }
@@ -1031,6 +1053,9 @@ void MemMap::Init() {
 #if USE_ART_LOW_4G_ALLOCATOR
   // Initialize linear scan to random position.
   CHECK_EQ(next_mem_pos_, 0u);
+#if ART_HEAP_WINDOW
+  InitHeapWindow();
+#endif
   next_mem_pos_ = GenerateNextMemPos(GetPageSize());
 #endif
   DCHECK(gMaps == nullptr);
@@ -1092,7 +1117,7 @@ void* MemMap::MapInternalArtLow4GBAllocator(size_t length,
   bool first_run = true;
 
   std::lock_guard<std::mutex> mu(*mem_maps_lock_);
-  for (uintptr_t ptr = next_mem_pos_; ptr < 4 * GB; ptr += GetPageSize()) {
+  for (uintptr_t ptr = next_mem_pos_; ptr < WindowEnd(); ptr += GetPageSize()) {
     // Use gMaps as an optimization to skip over large maps.
     // Find the first map which is address > ptr.
     auto it = gMaps->upper_bound(reinterpret_cast<void*>(ptr));
@@ -1123,11 +1148,11 @@ void* MemMap::MapInternalArtLow4GBAllocator(size_t length,
       return actual;
     }
 
-    if (4U * GB - ptr < length) {
+    if (WindowEnd() - ptr < length) {
       // Not enough memory until 4GB.
       if (first_run) {
         // Try another time from the bottom;
-        ptr = LOW_MEM_START - GetPageSize();
+        ptr = HeapWindowBase() + LOW_MEM_START - GetPageSize();
         first_run = false;
         continue;
       } else {
@@ -1182,13 +1207,19 @@ void* MemMap::MapInternal(void* addr,
                           off_t offset,
                           bool low_4gb) {
 #ifdef __LP64__
+  // simee: a low-4GB address asked for (a preferred heap start, the sentinel page) means that
+  // offset in the heap window.
+  if (ART_HEAP_WINDOW && low_4gb && addr != nullptr &&
+      (reinterpret_cast<uintptr_t>(addr) >> 32) == 0) {
+    addr = reinterpret_cast<void*>(reinterpret_cast<uintptr_t>(addr) + HeapWindowBase());
+  }
   // When requesting low_4g memory and having an expectation, the requested range should fit into
   // 4GB.
-  if (low_4gb && (
+  if (low_4gb && addr != nullptr && (
       // Start out of bounds.
-      (reinterpret_cast<uintptr_t>(addr) >> 32) != 0 ||
+      ((reinterpret_cast<uintptr_t>(addr) - HeapWindowBase()) >> 32) != 0 ||
       // End out of bounds. For simplicity, this will fail for the last page of memory.
-      ((reinterpret_cast<uintptr_t>(addr) + length) >> 32) != 0)) {
+      ((reinterpret_cast<uintptr_t>(addr) + length - HeapWindowBase()) >> 32) != 0)) {
     LOG(ERROR) << "The requested address space (" << addr << ", "
                << reinterpret_cast<void*>(reinterpret_cast<uintptr_t>(addr) + length)
                << ") cannot fit in low_4gb";
