@@ -1,3 +1,4 @@
+%# Changed by the simee project, 2026-12-25; the changes are in this repository's history.
 %def op_check_cast():
 %  slow_path = add_slow_path(op_check_cast_slow_path)
    // Fast-path which gets the class from thread-local cache.

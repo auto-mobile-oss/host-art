@@ -1,3 +1,4 @@
+// Changed by the simee project, 2026-12-19; the changes are in this repository's history.
 // © 2016 and later: Unicode, Inc. and others.
 // License & terms of use: http://www.unicode.org/copyright.html
 /*

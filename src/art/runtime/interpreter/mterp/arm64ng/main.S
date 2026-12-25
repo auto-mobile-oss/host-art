@@ -1,3 +1,4 @@
+%# Changed by the simee project, 2026-12-19 to 2026-12-25; the changes are in this repository's history.
 %def header():
 /*
  * Copyright (C) 2020 The Android Open Source Project

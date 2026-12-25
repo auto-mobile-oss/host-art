@@ -1,3 +1,4 @@
+/* Changed by the simee project, 2026-12-19; the changes are in this repository's history. */
 /*
  * Copyright (c) 1997, Oracle and/or its affiliates. All rights reserved.
  * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.

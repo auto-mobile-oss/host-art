@@ -1,3 +1,4 @@
+%# Changed by the simee project, 2026-12-25; the changes are in this repository's history.
 %def op_aget(load="ldr", shift="2", data_offset="MIRROR_INT_ARRAY_DATA_OFFSET", wide="0", is_object="0"):
 /*
  * Array get.  vAA <- vBB[vCC].

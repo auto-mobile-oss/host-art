@@ -1,3 +1,4 @@
+%# Changed by the simee project, 2026-12-25; the changes are in this repository's history.
 %def op_invoke_custom():
    EXPORT_PC
    FETCH w0, 1 // call_site index, first argument of runtime call.
