@@ -1,0 +1,7 @@
+{
+  "presubmit": [
+    {
+      "name": "CtsLibcoreOkHttpTestCases_okhttp_internal"
+    }
+  ]
+}
