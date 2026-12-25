@@ -38,6 +38,7 @@ find "$out/lib" -maxdepth 1 \( -name '*.dylib' -o -name '*.so' \) -exec cp -R {}
 cp "$out/framework/core-all.jar" "$top/framework/"
 cp -R "$out/root/i18n" "$out/root/tzdata" "$top/root/"
 # The framework's natives layoutlib's library lacks (natives/natives.cpp), for tests of android.*.
+[[ $host == macos-* ]] && export MACOSX_DEPLOYMENT_TARGET=${MACOSX_DEPLOYMENT_TARGET:-15.0} # as build.sh
 java_home=$(java -XshowSettings:properties -version 2>&1 | sed -n 's/^ *java\.home = //p')
 natives=(-std=c++17 -O2 -Wno-write-strings -shared -fPIC "-ffile-prefix-map=$here/../natives/=" -I"$java_home/include")
 case $host in
@@ -87,6 +88,17 @@ cp "$here/../LICENSES/Apache-2.0.txt" "$top/LICENSES/simee.Apache-2.0.txt"
 if grep -rlF -e "$dir" -e "${here%/build}/" -e "$HOME" "$top"; then
   echo "package.sh: the files above name this machine's directories" >&2
   exit 1
+fi
+
+if [[ $host == macos-* ]]; then
+  # Every file runs on the macOS the build is for.
+  find "$top/bin" "$top/lib" -type f | while read -r f; do
+    minos=$(vtool -show-build "$f" | awk '$1 == "minos" { print $2 }')
+    if [[ $minos != "$MACOSX_DEPLOYMENT_TARGET" ]]; then
+      echo "package.sh: ${f#"$top"/} is built for macOS $minos, not $MACOSX_DEPLOYMENT_TARGET" >&2
+      exit 1
+    fi
+  done
 fi
 
 asset=$release-$host.tar.gz
