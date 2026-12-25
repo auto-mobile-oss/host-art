@@ -280,6 +280,27 @@ void UContext::Dump(std::ostream& os) const {
   DumpRegister64(os, "pstate", context.pstate);
   DumpArmStatusRegister(os, context.pstate);
   os << '\n';
+#elif defined(__APPLE__) && defined(__arm64__)
+  // simee
+  const auto& state = context->__ss;
+  for (size_t i = 0; i <= 28; ++i) {
+    std::string reg_name = "x" + std::to_string(i);
+    DumpRegister64(os, reg_name.c_str(), state.__x[i]);
+    if (i % 4 == 3) {
+      os << '\n';
+    }
+  }
+  DumpRegister64(os, "fp", state.__fp);
+  DumpRegister64(os, "lr", state.__lr);
+  os << '\n';
+
+  DumpRegister64(os, "sp", state.__sp);
+  DumpRegister64(os, "pc", state.__pc);
+  os << '\n';
+
+  DumpRegister32(os, "cpsr", state.__cpsr);
+  DumpArmStatusRegister(os, state.__cpsr);
+  os << '\n';
 #else
   os << "Unknown architecture/word size/OS in ucontext dump";
 #endif

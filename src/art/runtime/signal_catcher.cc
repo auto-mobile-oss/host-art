@@ -82,6 +82,18 @@ SignalCatcher::SignalCatcher()
       thread_(nullptr) {
   SetHaltFlag(false);
 
+#if defined(__APPLE__)
+  // simee: macOS drops an ignored signal even where it is blocked and waited for (Linux keeps it),
+  // and a shell starts a script's background jobs with SIGQUIT ignored. The destructor's signal
+  // was then lost, and the process never ended.
+  for (int sig : {SIGQUIT, SIGUSR1}) {
+    struct sigaction action;
+    if (sigaction(sig, nullptr, &action) == 0 && action.sa_handler == SIG_IGN) {
+      signal(sig, SIG_DFL);
+    }
+  }
+#endif
+
   // Create a raw pthread; its start routine will attach to the runtime.
   CHECK_PTHREAD_CALL(pthread_create, (&pthread_, nullptr, &Run, this), "signal catcher thread");
 

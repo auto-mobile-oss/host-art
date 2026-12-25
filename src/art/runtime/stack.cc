@@ -213,7 +213,7 @@ ObjPtr<mirror::Object> StackVisitor::GetThisObject() const {
       if (!GetVReg(m, reg, kReferenceVReg, &value)) {
         return nullptr;
       }
-      return reinterpret_cast<mirror::Object*>(value);
+      return reinterpret_cast32<mirror::Object*>(value);  // simee: see Monitor::VisitLocks
     }
   }
 }

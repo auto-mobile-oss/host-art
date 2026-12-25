@@ -23,6 +23,10 @@
 #include <sys/resource.h>
 #include <sys/time.h>
 
+#if defined(__APPLE__)
+#include <mach/mach.h>
+#endif
+
 #include <algorithm>
 #include <atomic>
 #include <bitset>
@@ -1540,7 +1544,7 @@ void Thread::GetThreadName(std::string& name) const {
 }
 
 uint64_t Thread::GetCpuMicroTime() const {
-#if defined(__linux__)
+#if defined(__linux__) || defined(__APPLE__)
   return Thread::GetCpuNanoTime() / 1000;
 #else  // __APPLE__
   UNIMPLEMENTED(WARNING);
@@ -1556,7 +1560,20 @@ uint64_t Thread::GetCpuNanoTime() const {
   clock_gettime(cpu_clock_id, &now);
   return static_cast<uint64_t>(now.tv_sec) * UINT64_C(1000000000) +
          static_cast<uint64_t>(now.tv_nsec);
-#else  // __APPLE__
+#elif defined(__APPLE__)
+  // simee: macOS has no CPU clock per thread, but the kernel counts its microseconds.
+  thread_basic_info_data_t info;
+  mach_msg_type_number_t count = THREAD_BASIC_INFO_COUNT;
+  if (thread_info(pthread_mach_thread_np(tlsPtr_.pthread_self),
+                  THREAD_BASIC_INFO,
+                  reinterpret_cast<thread_info_t>(&info),
+                  &count) != KERN_SUCCESS) {
+    return 0;
+  }
+  uint64_t us = (static_cast<uint64_t>(info.user_time.seconds) + info.system_time.seconds) * 1000000u +
+                info.user_time.microseconds + info.system_time.microseconds;
+  return us * 1000u;
+#else
   UNIMPLEMENTED(WARNING);
   return -1;
 #endif

@@ -164,8 +164,15 @@ void FaultManager::Init(bool use_sig_chain) {
     }
 
     // Notify the kernel that we intend to use a specific `membarrier()` command.
+#if defined(__APPLE__)
+    constexpr bool simee_apple = true;
+#else
+    constexpr bool simee_apple = false;
+#endif
     int result = art::membarrier(MembarrierCommand::kRegisterPrivateExpedited);
-    if (result != 0) {
+    // simee: macOS has no membarrier(). ClassLinker then runs a checkpoint instead, and the other
+    // users are the JIT and unloaded oat files, which a macOS build doesn't have.
+    if (result != 0 && !simee_apple) {
       LOG(WARNING) << "FaultHandler: MEMBARRIER_CMD_REGISTER_PRIVATE_EXPEDITED failed: "
                    << errno << " " << strerror(errno);
     }

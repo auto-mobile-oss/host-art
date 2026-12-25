@@ -218,6 +218,13 @@ std::string GetThreadName(pid_t tid) {
 #ifdef _WIN32
   UNUSED(tid);
   result = "<unknown>";
+#elif defined(__APPLE__)
+  // simee: there is no /proc; a thread can read its own name, which is what a crash report asks for.
+  char name[64] = "";
+  if (static_cast<pid_t>(GetTid()) == tid) {
+    pthread_getname_np(pthread_self(), name, sizeof(name));
+  }
+  result = name[0] != '\0' ? name : "<unknown>";
 #else
   // TODO: make this less Linux-specific.
   if (ReadFileToString(StringPrintf("/proc/self/task/%d/comm", tid), &result)) {

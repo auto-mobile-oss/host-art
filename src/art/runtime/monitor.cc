@@ -1538,7 +1538,8 @@ void Monitor::VisitLocks(StackVisitor* stack_visitor,
       // not be optimized out.
       success = stack_visitor->GetVReg(m, dex_reg, kReferenceVReg, &value);
       if (success) {
-        mirror::Object* mp = reinterpret_cast<mirror::Object*>(value);
+        // simee: a register holds a compressed reference (the heap window's base isn't in it).
+        mirror::Object* mp = reinterpret_cast32<mirror::Object*>(value);
         // TODO(b/299577730) Remove the extra checks here once the underlying bug is fixed.
         const gc::Verification* v = Runtime::Current()->GetHeap()->GetVerification();
         if (v->IsValidObject(mp)) {

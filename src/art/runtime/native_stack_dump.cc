@@ -56,6 +56,18 @@
 #include "runtime.h"
 #include "thread-current-inl.h"
 
+#elif defined(__APPLE__)
+
+#include <cxxabi.h>
+#include <dlfcn.h>
+#include <mach/mach.h>
+#include <stdlib.h>
+#include <sys/ucontext.h>
+
+#include <algorithm>
+
+#include "base/utils.h"
+
 #endif
 
 namespace art HIDDEN {
@@ -431,20 +443,152 @@ void DumpNativeStack(std::ostream& os,
 
 #elif defined(__APPLE__)
 
-void DumpNativeStack([[maybe_unused]] std::ostream& os,
-                     [[maybe_unused]] pid_t tid,
-                     [[maybe_unused]] const char* prefix,
-                     [[maybe_unused]] ArtMethod* current_method,
-                     [[maybe_unused]] void* ucontext_ptr,
-                     [[maybe_unused]] bool skip_frames) {}
+// simee: libunwindstack reads ELF. Code on macOS keeps frame pointers, so the chain of them is the
+// stack; dladdr names each address. The chain is read through the kernel (vm_read_overwrite), so a
+// broken one ends the walk, not the process.
 
-void DumpNativeStack([[maybe_unused]] std::ostream& os,
-                     [[maybe_unused]] unwindstack::AndroidLocalUnwinder& existing_map,
-                     [[maybe_unused]] pid_t tid,
-                     [[maybe_unused]] const char* prefix,
+static constexpr size_t kMaxFrames = 128;
+
+struct AppleFrames {
+  uintptr_t pc[kMaxFrames];
+  size_t count = 0;
+
+  void Add(uintptr_t address) {
+    if (count < kMaxFrames) {
+      pc[count++] = address & UINT64_C(0x00007fffffffffff);  // without the return address's signature
+    }
+  }
+};
+
+// Runs while another thread may be suspended with any lock held: no allocation in here.
+static void WalkFramePointers(uintptr_t fp, AppleFrames* frames) {
+  while (frames->count < kMaxFrames && fp != 0 && fp % sizeof(void*) == 0) {
+    uintptr_t record[2];  // the caller's frame pointer, the return address
+    vm_size_t size = 0;
+    if (vm_read_overwrite(mach_task_self(), fp, sizeof(record),
+                          reinterpret_cast<vm_address_t>(record), &size) != KERN_SUCCESS ||
+        size != sizeof(record) || record[1] == 0) {
+      return;
+    }
+    frames->Add(record[1]);
+    if (record[0] <= fp) {  // the stack grows down
+      return;
+    }
+    fp = record[0];
+  }
+}
+
+#if defined(__arm64__)
+static void WalkState(const arm_thread_state64_t& state, AppleFrames* frames) {
+  uintptr_t pc = arm_thread_state64_get_pc(state);
+  uintptr_t lr = arm_thread_state64_get_lr(state);
+  frames->Add(pc);
+  // A function without a frame of its own has its return address in lr only. Otherwise lr points
+  // into the function itself, or is what the frame holds.
+  Dl_info of_pc, of_lr;
+  if (lr != 0 && (dladdr(reinterpret_cast<void*>(pc), &of_pc) == 0 ||
+                  (dladdr(reinterpret_cast<void*>(lr), &of_lr) != 0 && of_pc.dli_saddr != of_lr.dli_saddr))) {
+    size_t at = frames->count;
+    frames->Add(lr);
+    WalkFramePointers(arm_thread_state64_get_fp(state), frames);
+    if (frames->count > at + 1 && frames->pc[at + 1] == frames->pc[at]) {
+      std::copy(frames->pc + at + 1, frames->pc + frames->count, frames->pc + at);
+      frames->count--;
+    }
+    return;
+  }
+  WalkFramePointers(arm_thread_state64_get_fp(state), frames);
+}
+#endif
+
+// The Mach port of the thread GetTid() calls `tid`, or MACH_PORT_NULL.
+static thread_act_t FindThread(pid_t tid) {
+  thread_act_array_t threads;
+  mach_msg_type_number_t n = 0;
+  if (task_threads(mach_task_self(), &threads, &n) != KERN_SUCCESS) {
+    return MACH_PORT_NULL;
+  }
+  thread_act_t found = MACH_PORT_NULL;
+  for (mach_msg_type_number_t i = 0; i != n; ++i) {
+    thread_identifier_info_data_t info;
+    mach_msg_type_number_t count = THREAD_IDENTIFIER_INFO_COUNT;
+    if (found == MACH_PORT_NULL &&
+        thread_info(threads[i], THREAD_IDENTIFIER_INFO, reinterpret_cast<thread_info_t>(&info), &count) ==
+            KERN_SUCCESS &&
+        static_cast<pid_t>(info.thread_id) == tid) {
+      found = threads[i];
+    } else {
+      mach_port_deallocate(mach_task_self(), threads[i]);
+    }
+  }
+  vm_deallocate(mach_task_self(), reinterpret_cast<vm_address_t>(threads), n * sizeof(threads[0]));
+  return found;
+}
+
+void DumpNativeStack(std::ostream& os,
+                     pid_t tid,
+                     const char* prefix,
                      [[maybe_unused]] ArtMethod* current_method,
                      [[maybe_unused]] void* ucontext_ptr,
-                     [[maybe_unused]] bool skip_frames) {}
+                     [[maybe_unused]] bool skip_frames) {
+  prefix = prefix != nullptr ? prefix : "";
+  AppleFrames frames;
+#if defined(__arm64__)
+  if (ucontext_ptr != nullptr) {
+    WalkState(reinterpret_cast<ucontext_t*>(ucontext_ptr)->uc_mcontext->__ss, &frames);
+  } else if (tid == static_cast<pid_t>(GetTid())) {
+    WalkFramePointers(reinterpret_cast<uintptr_t>(__builtin_frame_address(0)), &frames);
+  } else if (thread_act_t thread = FindThread(tid); thread != MACH_PORT_NULL) {
+    arm_thread_state64_t state;
+    mach_msg_type_number_t count = ARM_THREAD_STATE64_COUNT;
+    if (thread_suspend(thread) == KERN_SUCCESS) {
+      if (thread_get_state(thread, ARM_THREAD_STATE64, reinterpret_cast<thread_state_t>(&state), &count) ==
+          KERN_SUCCESS) {
+        frames.Add(arm_thread_state64_get_pc(state));
+        WalkFramePointers(arm_thread_state64_get_fp(state), &frames);
+      }
+      thread_resume(thread);
+    }
+    mach_port_deallocate(mach_task_self(), thread);
+  }
+#endif
+  if (frames.count == 0) {
+    os << prefix << "(no native stack for thread " << tid << ")" << std::endl;
+    return;
+  }
+  for (size_t i = 0; i != frames.count; ++i) {
+    // The same line as on Linux: "#00 pc 00000000000075bb  /path/to/lib (function+12)".
+    uintptr_t pc = frames.pc[i];
+    Dl_info info;
+    char head[48];
+    if (dladdr(reinterpret_cast<void*>(pc), &info) == 0 || info.dli_fname == nullptr) {
+      snprintf(head, sizeof(head), "#%02zu pc %016zx", i, static_cast<size_t>(pc));
+      os << prefix << head << "  ???" << std::endl;
+      continue;
+    }
+    snprintf(head, sizeof(head), "#%02zu pc %016zx", i, static_cast<size_t>(pc - reinterpret_cast<uintptr_t>(info.dli_fbase)));
+    os << prefix << head << "  " << info.dli_fname << " (";
+    if (info.dli_sname != nullptr) {
+      int status = -1;
+      char* plain = abi::__cxa_demangle(info.dli_sname, nullptr, nullptr, &status);
+      os << (status == 0 ? plain : info.dli_sname) << "+" << pc - reinterpret_cast<uintptr_t>(info.dli_saddr);
+      free(plain);
+    } else {
+      os << "???";
+    }
+    os << ")" << std::endl;
+  }
+}
+
+void DumpNativeStack(std::ostream& os,
+                     [[maybe_unused]] unwindstack::AndroidLocalUnwinder& existing_map,
+                     pid_t tid,
+                     const char* prefix,
+                     ArtMethod* current_method,
+                     void* ucontext_ptr,
+                     bool skip_frames) {
+  DumpNativeStack(os, tid, prefix, current_method, ucontext_ptr, skip_frames);
+}
 
 #else
 #error "Unsupported architecture for native stack dumps."

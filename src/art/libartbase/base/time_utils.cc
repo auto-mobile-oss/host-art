@@ -197,6 +197,8 @@ uint64_t ThreadCpuNanoTime() {
     PLOG(ERROR) << "Failed to get thread cpu time";
   }
   return static_cast<uint64_t>(now.tv_sec) * UINT64_C(1000000000) + now.tv_nsec;
+#elif defined(__APPLE__)
+  return clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID);  // simee
 #else
   UNIMPLEMENTED(WARNING);
   return -1;
@@ -208,6 +210,8 @@ uint64_t ProcessCpuNanoTime() {
   timespec now;
   clock_gettime(CLOCK_PROCESS_CPUTIME_ID, &now);
   return static_cast<uint64_t>(now.tv_sec) * UINT64_C(1000000000) + now.tv_nsec;
+#elif defined(__APPLE__)
+  return clock_gettime_nsec_np(CLOCK_PROCESS_CPUTIME_ID);  // simee
 #else
   // We cannot use clock_gettime() here. Return the process wall clock time
   // (using art::NanoTime, which relies on gettimeofday()) as approximation of
