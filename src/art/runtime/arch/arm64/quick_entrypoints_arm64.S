@@ -1029,17 +1029,20 @@ END art_quick_check_instance_of
 #endif  // USE_READ_BARRIER
 
 ENTRY art_quick_aput_obj
+    WINDOW_REF x0
     cbz x2, .Laput_obj_null
 #if defined(USE_READ_BARRIER) && !defined(USE_BAKER_READ_BARRIER)
     READ_BARRIER_SLOW x3, w3, x0, MIRROR_OBJECT_CLASS_OFFSET
     READ_BARRIER_SLOW x3, w3, x3, MIRROR_CLASS_COMPONENT_TYPE_OFFSET
     READ_BARRIER_SLOW x4, w4, x2, MIRROR_OBJECT_CLASS_OFFSET
 #else  // !defined(USE_READ_BARRIER) || defined(USE_BAKER_READ_BARRIER)
+    WINDOW_REF x2
 #ifdef USE_READ_BARRIER
     cbnz wMR, .Laput_obj_gc_marking
 #endif  // USE_READ_BARRIER
     ldr w3, [x0, #MIRROR_OBJECT_CLASS_OFFSET]          // Heap reference = 32b; zero-extends to x3.
     UNPOISON_HEAP_REF w3
+    WINDOW_REF x3
     ldr w3, [x3, #MIRROR_CLASS_COMPONENT_TYPE_OFFSET]  // Heap reference = 32b; zero-extends to x3.
     UNPOISON_HEAP_REF w3
     ldr w4, [x2, #MIRROR_OBJECT_CLASS_OFFSET]          // Heap reference = 32b; zero-extends to x4.
@@ -1108,6 +1111,7 @@ ENTRY art_quick_aput_obj
     BAKER_RB_CHECK_GRAY_BIT_AND_LOAD \
         w3, x0, MIRROR_OBJECT_CLASS_OFFSET, .Laput_obj_mark_array_class
 .Laput_obj_mark_array_class_continue:
+    WINDOW_REF x3
     BAKER_RB_CHECK_GRAY_BIT_AND_LOAD \
         w3, x3, MIRROR_CLASS_COMPONENT_TYPE_OFFSET, .Laput_obj_mark_array_element
 .Laput_obj_mark_array_element_continue:
@@ -1284,6 +1288,7 @@ ENTRY \c_name
     ldr    x4, [xSELF, #THREAD_LOCAL_ALLOC_STACK_END_OFFSET]
     cmp    x3, x4
     bhs    .Lslow_path\c_name
+    WINDOW_REF x0
     ldr    w3, [x0, #MIRROR_CLASS_OBJECT_SIZE_ALLOC_FAST_PATH_OFFSET]  // Load the object size (x3)
     cmp    x3, #ROSALLOC_MAX_THREAD_LOCAL_BRACKET_SIZE        // Check if the size is for a thread
                                                               // local allocation.
@@ -1382,6 +1387,7 @@ ART_QUICK_ALLOC_OBJECT_ROSALLOC art_quick_alloc_object_initialized_rosalloc, \
 .macro ALLOC_OBJECT_TLAB_FAST_PATH_RESOLVED slowPathLabel isInitialized
     ldr    x4, [xSELF, #THREAD_LOCAL_POS_OFFSET]
     ldr    x5, [xSELF, #THREAD_LOCAL_END_OFFSET]
+    WINDOW_REF x0
     ldr    w7, [x0, #MIRROR_CLASS_OBJECT_SIZE_ALLOC_FAST_PATH_OFFSET]  // Load the object size (x7).
     add    x6, x4, x7                                         // Add object size to tlab pos.
     cmp    x6, x5                                             // Check if it fits, overflow works
@@ -1505,8 +1511,10 @@ END \name
 .macro COMPUTE_ARRAY_SIZE_UNKNOWN \
         xClass, wClass, xCount, wCount, xTemp0, wTemp0, xTemp1, wTemp1, xTemp2, wTemp2
     // Array classes are never finalizable or uninitialized, no need to check.
+    WINDOW_REF \xClass
     ldr    \wTemp0, [\xClass, #MIRROR_CLASS_COMPONENT_TYPE_OFFSET] // Load component type
     UNPOISON_HEAP_REF \wTemp0
+    WINDOW_REF \xTemp0
     ldr    \wTemp0, [\xTemp0, #MIRROR_CLASS_OBJECT_PRIMITIVE_TYPE_OFFSET]
     lsr    \xTemp0, \xTemp0, #PRIMITIVE_TYPE_SIZE_SHIFT_SHIFT // Component size shift is in high 16
                                                               // bits.
@@ -2078,7 +2086,13 @@ ENTRY \name
     // Reference is null, no work to do at all.
     cbz \wreg, .Lret_rb_\name
     // Use wIP0 as temp and check the mark bit of the reference. wIP0 is not used by the compiler.
+#if HEAP_WINDOW_HIGH != 0
+    mov   wIP0, \wreg
+    WINDOW_REF xIP0
+    ldr   wIP0, [xIP0, #MIRROR_OBJECT_LOCK_WORD_OFFSET]
+#else
     ldr   wIP0, [\xreg, #MIRROR_OBJECT_LOCK_WORD_OFFSET]
+#endif
     tbz   wIP0, #LOCK_WORD_MARK_BIT_SHIFT, .Lnot_marked_rb_\name
 .Lret_rb_\name:
     ret

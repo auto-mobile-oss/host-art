@@ -281,9 +281,9 @@ bool StackVisitor::GetVReg(ArtMethod* m,
     }
     if (kind == kReferenceVReg) {
       // Perform a read barrier in case we are in a different thread and GC is ongoing.
-      mirror::Object* out = reinterpret_cast<mirror::Object*>(static_cast<uintptr_t>(*val));
+      mirror::Object* out = reinterpret_cast32<mirror::Object*>(*val);
       uintptr_t ptr_out = reinterpret_cast<uintptr_t>(GcRoot<mirror::Object>(out).Read());
-      DCHECK_LT(ptr_out, std::numeric_limits<uint32_t>::max());
+      DCHECK_LT(ptr_out - HeapWindowBase(), std::numeric_limits<uint32_t>::max());
       *val = static_cast<uint32_t>(ptr_out);
     }
     return result;

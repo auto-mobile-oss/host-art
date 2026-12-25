@@ -35,9 +35,8 @@ namespace art HIDDEN {
 namespace interpreter {
 
 bool IsNterpSupported() {
-#if ART_HEAP_WINDOW
-  // simee: nterp's assembly reads 32-bit references as addresses; the heap window needs the
-  // switch interpreter until nterp adds the window base.
+#if ART_HEAP_WINDOW && !defined(__aarch64__)
+  // simee: only arm64's nterp adds the heap window's base to references.
   return false;
 #elif defined(ART_USE_RESTRICTED_MODE)
   // TODO(Simulator): Support Nterp.
@@ -45,6 +44,11 @@ bool IsNterpSupported() {
   // for the simulator mode. We should use switch interpreter only for now.
   return false;
 #else
+  // simee: nterp has the window's base in its code (base/casts.h). 0 is before MemMap::Init, where
+  // static initializers ask.
+  if (HeapWindowBase() != kHeapWindowFixedBase && HeapWindowBase() != 0u) {
+    return false;
+  }
   switch (kRuntimeQuickCodeISA) {
     case InstructionSet::kArm:
     case InstructionSet::kThumb2:
@@ -689,6 +693,7 @@ static size_t NterpGetLocalStaticFieldInternal(mirror::Class* cls, const uint16_
 FLATTEN
 extern "C" size_t NterpGetLocalStaticField(mirror::Class* cls, const uint16_t* dex_pc_ptr)
     REQUIRES_SHARED(Locks::mutator_lock_) {
+  cls = QuickRefArg(cls);
   ScopedAssertNoThreadSuspension sants("In nterp");
   return NterpGetLocalStaticFieldInternal(cls, dex_pc_ptr);
 }
@@ -698,6 +703,7 @@ FLATTEN
 extern "C" size_t NterpGetLocalStaticFieldForSPutObject(mirror::Class* cls,
                                                         const uint16_t* dex_pc_ptr)
     REQUIRES_SHARED(Locks::mutator_lock_) {
+  cls = QuickRefArg(cls);
   ScopedAssertNoThreadSuspension sants("In nterp");
   // For object store in methods that may have type check failures, we need to
   // resolve the type of the field. In such a case, go to slow path.
@@ -726,6 +732,7 @@ static size_t NterpGetLocalInstanceFieldInternal(mirror::Class* cls, const uint1
 FLATTEN
 extern "C" size_t NterpGetLocalInstanceField(mirror::Class* cls, const uint16_t* dex_pc_ptr)
     REQUIRES_SHARED(Locks::mutator_lock_) {
+  cls = QuickRefArg(cls);
   return NterpGetLocalInstanceFieldInternal(cls, dex_pc_ptr);
 }
 
@@ -733,6 +740,7 @@ FLATTEN
 extern "C" size_t NterpGetLocalInstanceFieldForIPutObject(mirror::Class* cls,
                                                           const uint16_t* dex_pc_ptr)
     REQUIRES_SHARED(Locks::mutator_lock_) {
+  cls = QuickRefArg(cls);
   if (cls->HasTypeChecksFailure()) {
     return -1;
   }
@@ -963,7 +971,7 @@ static mirror::Object* DoFilledNewArray(Thread* self,
       new_array->AsIntArray()->SetWithoutChecks</* kTransactionActive= */ false>(i, regs[src_reg]);
     } else {
       new_array->AsObjectArray<mirror::Object>()->SetWithoutChecks</* kTransactionActive= */ false>(
-          i, reinterpret_cast<mirror::Object*>(regs[src_reg]));
+          i, reinterpret_cast32<mirror::Object*>(regs[src_reg]));
     }
   }
   return new_array.Ptr();

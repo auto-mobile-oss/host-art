@@ -905,6 +905,7 @@ void BuildQuickArgumentVisitor::Visit() {
 extern "C" uint64_t artQuickProxyInvokeHandler(
     ArtMethod* proxy_method, mirror::Object* receiver, Thread* self, ArtMethod** sp)
     REQUIRES_SHARED(Locks::mutator_lock_) {
+  receiver = QuickRefArg(receiver);
   DCHECK(proxy_method->IsProxyMethod()) << proxy_method->PrettyMethod();
   DCHECK(receiver->GetClass()->IsProxyClass()) << proxy_method->PrettyMethod();
   // Ensure we don't get thread suspension until the object arguments are safely in jobjects.
@@ -1209,6 +1210,7 @@ static void DumpB74410240DebugData(ArtMethod** sp) REQUIRES_SHARED(Locks::mutato
 extern "C" const void* artQuickResolutionTrampoline(
     ArtMethod* called, mirror::Object* receiver, Thread* self, ArtMethod** sp)
     REQUIRES_SHARED(Locks::mutator_lock_) {
+  receiver = QuickRefArg(receiver);
   // The resolution trampoline stashes the resolved method into the callee-save frame to transport
   // it. Thus, when exiting, the stack cannot be verified (as the resolved method most likely
   // does not have the same stack layout as the callee-save method).
@@ -2300,13 +2302,13 @@ EXPLICIT_INVOKE_COMMON_TEMPLATE_DECL(kSuper);
 extern "C" TwoWordReturn artInvokeInterfaceTrampolineWithAccessCheck(
     uint32_t method_idx, mirror::Object* this_object, Thread* self, ArtMethod** sp)
     REQUIRES_SHARED(Locks::mutator_lock_) {
-  return artInvokeCommon<kInterface>(method_idx, this_object, self, sp);
+  return artInvokeCommon<kInterface>(method_idx, QuickRefArg(this_object), self, sp);
 }
 
 extern "C" TwoWordReturn artInvokeDirectTrampolineWithAccessCheck(
     uint32_t method_idx, mirror::Object* this_object, Thread* self, ArtMethod** sp)
     REQUIRES_SHARED(Locks::mutator_lock_) {
-  return artInvokeCommon<kDirect>(method_idx, this_object, self, sp);
+  return artInvokeCommon<kDirect>(method_idx, QuickRefArg(this_object), self, sp);
 }
 
 extern "C" TwoWordReturn artInvokeStaticTrampolineWithAccessCheck(
@@ -2320,13 +2322,13 @@ extern "C" TwoWordReturn artInvokeStaticTrampolineWithAccessCheck(
 extern "C" TwoWordReturn artInvokeSuperTrampolineWithAccessCheck(
     uint32_t method_idx, mirror::Object* this_object, Thread* self, ArtMethod** sp)
     REQUIRES_SHARED(Locks::mutator_lock_) {
-  return artInvokeCommon<kSuper>(method_idx, this_object, self, sp);
+  return artInvokeCommon<kSuper>(method_idx, QuickRefArg(this_object), self, sp);
 }
 
 extern "C" TwoWordReturn artInvokeVirtualTrampolineWithAccessCheck(
     uint32_t method_idx, mirror::Object* this_object, Thread* self, ArtMethod** sp)
     REQUIRES_SHARED(Locks::mutator_lock_) {
-  return artInvokeCommon<kVirtual>(method_idx, this_object, self, sp);
+  return artInvokeCommon<kVirtual>(method_idx, QuickRefArg(this_object), self, sp);
 }
 
 // Determine target of interface dispatch. The interface method and this object are known non-null.
@@ -2336,6 +2338,7 @@ extern "C" TwoWordReturn artInvokeInterfaceTrampoline(ArtMethod* interface_metho
                                                       Thread* self,
                                                       ArtMethod** sp)
     REQUIRES_SHARED(Locks::mutator_lock_) {
+  raw_this_object = QuickRefArg(raw_this_object);
   ScopedQuickEntrypointChecks sqec(self);
 
   Runtime* runtime = Runtime::Current();
@@ -2453,6 +2456,7 @@ extern "C" TwoWordReturn artInvokeInterfaceTrampoline(ArtMethod* interface_metho
 // Returns uint64_t representing raw bits from JValue.
 extern "C" uint64_t artInvokePolymorphic(mirror::Object* raw_receiver, Thread* self, ArtMethod** sp)
     REQUIRES_SHARED(Locks::mutator_lock_) {
+  raw_receiver = QuickRefArg(raw_receiver);
   ScopedQuickEntrypointChecks sqec(self);
   DCHECK(raw_receiver != nullptr);
   DCHECK_EQ(*sp, Runtime::Current()->GetCalleeSaveMethod(CalleeSaveType::kSaveRefsAndArgs));
@@ -2578,6 +2582,7 @@ extern "C" uint64_t artInvokePolymorphicWithHiddenReceiver(mirror::Object* raw_r
                                                            Thread* self,
                                                            ArtMethod** sp)
     REQUIRES_SHARED(Locks::mutator_lock_) {
+  raw_receiver = QuickRefArg(raw_receiver);
   ScopedQuickEntrypointChecks sqec(self);
   DCHECK(raw_receiver != nullptr);
   DCHECK(raw_receiver->InstanceOf(WellKnownClasses::java_lang_invoke_MethodHandle.Get()));

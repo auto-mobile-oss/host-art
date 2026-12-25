@@ -47,6 +47,11 @@ inline uintptr_t HeapWindowBase() {
 #endif
 }
 
+// simee: where MemMap::Init puts the window when that range is free: bits 32-47 of the base, so
+// nterp's assembly adds the base with one `movk`. Elsewhere only the switch interpreter runs.
+static constexpr uint32_t kHeapWindowHigh = ART_HEAP_WINDOW ? 0x200u : 0u;
+static constexpr uintptr_t kHeapWindowFixedBase = static_cast<uintptr_t>(kHeapWindowHigh) << 32;
+
 // Use implicit_cast as a safe version of static_cast or const_cast
 // for upcasting in the type hierarchy (i.e. casting a pointer to Foo
 // to a pointer to SuperclassOfFoo or casting a pointer to Foo to
@@ -198,6 +203,16 @@ inline Dest reinterpret_cast32(Source* ptr) {
     return static_cast<Dest>(static_cast<uint32_t>(reinterpret_cast<uintptr_t>(ptr)));
   }
   return static_cast<Dest>(dchecked_integral_cast<uint32_t>(reinterpret_cast<uintptr_t>(ptr)));
+}
+
+// simee: a reference argument from quick code. Registers hold references as 32 bits, so with
+// ART_HEAP_WINDOW the base may be missing. A full address stays the same.
+template <typename T>
+inline T* QuickRefArg(T* ref) {
+  if (ART_HEAP_WINDOW) {
+    return reinterpret_cast32<T*>(static_cast<uint32_t>(reinterpret_cast<uintptr_t>(ref)));
+  }
+  return ref;
 }
 
 }  // namespace art

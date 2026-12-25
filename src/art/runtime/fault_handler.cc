@@ -155,6 +155,11 @@ void FaultManager::Init(bool use_sig_chain) {
     };
 
     AddSpecialSignalHandlerFn(SIGSEGV, &sa);
+#if defined(__APPLE__)
+    // simee: macOS sends SIGBUS for memory that is mapped without access, as a stack's guard
+    // pages are, which nterp touches to find a stack overflow.
+    AddSpecialSignalHandlerFn(SIGBUS, &sa);
+#endif
     if (gUseUserfaultfd) {
       sa.sc_sigaction = art_sigbus_handler;
       AddSpecialSignalHandlerFn(SIGBUS, &sa);
@@ -219,6 +224,9 @@ void FaultManager::Init(bool use_sig_chain) {
 void FaultManager::Release() {
   if (initialized_) {
     RemoveSpecialSignalHandlerFn(SIGSEGV, art_sigsegv_handler);
+#if defined(__APPLE__)
+    RemoveSpecialSignalHandlerFn(SIGBUS, art_sigsegv_handler);
+#endif
     if (gUseUserfaultfd) {
       RemoveSpecialSignalHandlerFn(SIGBUS, art_sigbus_handler);
       RemoveSpecialSignalHandlerFn(SIGSYS, art_sigsys_handler);

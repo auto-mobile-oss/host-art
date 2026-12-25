@@ -42,6 +42,15 @@
 // Implicit suspend check register.
 #define xSUSPEND x21
 
+// simee: turns the non-null 32-bit reference in `xreg` into its address. With ART_HEAP_WINDOW
+// (base/casts.h) it is an offset into the window at HEAP_WINDOW_HIGH << 32. An address stays the
+// same, and so does everything without the window.
+.macro WINDOW_REF xreg
+#if HEAP_WINDOW_HIGH != 0
+    movk \xreg, #HEAP_WINDOW_HIGH, lsl #32
+#endif
+.endm
+
 .macro LOAD_PC_REL_ADDRESS reg, symbol
     adr \reg, \symbol
 .endm
@@ -466,6 +475,7 @@
     .if \can_be_null
         BRANCH_SYMBOL_CBZ \obj, \slow_lock
     .endif
+    WINDOW_REF \obj
                                       // Exclusive load/store has no immediate anymore.
     add    x8, \obj, #MIRROR_OBJECT_LOCK_WORD_OFFSET
 1:
@@ -500,6 +510,7 @@
     .if \can_be_null
         BRANCH_SYMBOL_CBZ \obj, \slow_unlock
     .endif
+    WINDOW_REF \obj
                                       // Exclusive load/store has no immediate anymore.
     add    x8, \obj, #MIRROR_OBJECT_LOCK_WORD_OFFSET
 1:

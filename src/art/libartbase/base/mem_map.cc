@@ -158,11 +158,21 @@ uintptr_t MemMap::next_mem_pos_;
 #if ART_HEAP_WINDOW
 uintptr_t art_heap_window_base = 0u;
 
-// Picks a free 4 GB-aligned 4 GB range for the heap window: reserve 8 GB anywhere, keep its
-// aligned half's address, give it all back. Before any other thread maps memory.
+// Picks a free 4 GB-aligned 4 GB range for the heap window: kHeapWindowFixedBase if it is free,
+// else reserve 8 GB anywhere, keep its aligned half's address, give it all back. Before any other
+// thread maps memory.
 static void InitHeapWindow() {
   if (art_heap_window_base != 0u) {
     return;
+  }
+  void* fixed = reinterpret_cast<void*>(kHeapWindowFixedBase);
+  void* f = mmap(fixed, 4 * GB, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
+  if (f != MAP_FAILED) {
+    munmap(f, 4 * GB);
+    if (f == fixed) {
+      art_heap_window_base = kHeapWindowFixedBase;
+      return;
+    }
   }
   void* r = mmap(nullptr, 8 * GB, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
   CHECK(r != MAP_FAILED) << "heap window: can't reserve 8 GB";

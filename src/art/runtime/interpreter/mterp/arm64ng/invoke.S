@@ -83,8 +83,11 @@
    .endif
    GET_VREG w1, w1
    // Note: if w1 is null, this will be handled by our SIGSEGV handler.
-   ldr w2, [x1, #MIRROR_OBJECT_CLASS_OFFSET]
+   mov w2, w1
+   WINDOW_REF x2
+   ldr w2, [x2, #MIRROR_OBJECT_CLASS_OFFSET]
    UNPOISON_HEAP_REF w2
+   WINDOW_REF x2
    // Test the first two bits of the fetched ArtMethod:
    // - If the first bit is set, this is a method on j.l.Object
    // - If the second bit is set, this is a default method.
@@ -107,7 +110,7 @@
    b 1b
 3:
    lsr w26, w26, #16
-   add w2, w2, #MIRROR_CLASS_VTABLE_OFFSET_64
+   add x2, x2, #MIRROR_CLASS_VTABLE_OFFSET_64
    ldr x0, [x2, w26, uxtw #3]
    .if $range
    b NterpCommonInvokeInstanceRange
@@ -160,9 +163,12 @@
    .endif
    GET_VREG w1, w1
    // Note: if w1 is null, this will be handled by our SIGSEGV handler.
-   ldr w0, [x1, #MIRROR_OBJECT_CLASS_OFFSET]
+   mov w0, w1
+   WINDOW_REF x0
+   ldr w0, [x0, #MIRROR_OBJECT_CLASS_OFFSET]
    UNPOISON_HEAP_REF w0
-   add w0, w0, #MIRROR_CLASS_VTABLE_OFFSET_64
+   WINDOW_REF x0
+   add x0, x0, #MIRROR_CLASS_VTABLE_OFFSET_64
    ldr x0, [x0, w2, uxtw #3]
    b $helper
 2:

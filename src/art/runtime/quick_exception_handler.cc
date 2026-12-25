@@ -660,7 +660,7 @@ class DeoptimizeStackVisitor final : public StackVisitor {
         }
       }
       if (is_reference) {
-        new_frame->SetVRegReference(vreg, reinterpret_cast<mirror::Object*>(value));
+        new_frame->SetVRegReference(vreg, reinterpret_cast32<mirror::Object*>(value));
       } else {
         new_frame->SetVReg(vreg, value);
       }

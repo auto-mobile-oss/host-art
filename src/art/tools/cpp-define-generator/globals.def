@@ -56,6 +56,8 @@ ASM_DEFINE(COMPRESSED_REFERENCE_SIZE,
            sizeof(art::mirror::CompressedReference<art::mirror::Object>))
 ASM_DEFINE(COMPRESSED_REFERENCE_SIZE_SHIFT,
            art::WhichPowerOf2(sizeof(art::mirror::CompressedReference<art::mirror::Object>)))
+ASM_DEFINE(HEAP_WINDOW_HIGH,
+           art::kHeapWindowHigh)
 ASM_DEFINE(JIT_CHECK_OSR,
            art::jit::kJitCheckForOSR)
 ASM_DEFINE(JIT_HOTNESS_DISABLE,

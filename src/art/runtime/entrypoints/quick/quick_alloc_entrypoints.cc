@@ -74,23 +74,23 @@ static ALWAYS_INLINE inline mirror::Object* artAllocObjectFromCode(
 extern "C" mirror::Object* artAllocObjectFromCodeWithChecks##suffix##suffix2( \
     mirror::Class* klass, Thread* self) \
     REQUIRES_SHARED(Locks::mutator_lock_) { \
-  return artAllocObjectFromCode<false, true, instrumented_bool, allocator_type>(klass, self); \
+  return artAllocObjectFromCode<false, true, instrumented_bool, allocator_type>(QuickRefArg(klass), self); \
 } \
 extern "C" mirror::Object* artAllocObjectFromCodeResolved##suffix##suffix2( \
     mirror::Class* klass, Thread* self) \
     REQUIRES_SHARED(Locks::mutator_lock_) { \
-  return artAllocObjectFromCode<false, false, instrumented_bool, allocator_type>(klass, self); \
+  return artAllocObjectFromCode<false, false, instrumented_bool, allocator_type>(QuickRefArg(klass), self); \
 } \
 extern "C" mirror::Object* artAllocObjectFromCodeInitialized##suffix##suffix2( \
     mirror::Class* klass, Thread* self) \
     REQUIRES_SHARED(Locks::mutator_lock_) { \
-  return artAllocObjectFromCode<true, false, instrumented_bool, allocator_type>(klass, self); \
+  return artAllocObjectFromCode<true, false, instrumented_bool, allocator_type>(QuickRefArg(klass), self); \
 } \
 extern "C" mirror::String* artAllocStringObject##suffix##suffix2( \
     mirror::Class* klass, Thread* self) \
     REQUIRES_SHARED(Locks::mutator_lock_) { \
   /* The klass arg is so it matches the ABI of the other object alloc callbacks. */ \
-  DCHECK(klass->IsStringClass()) << klass->PrettyClass(); \
+  DCHECK(QuickRefArg(klass)->IsStringClass()); \
   return mirror::String::AllocEmptyString<instrumented_bool>(self, allocator_type).Ptr(); \
 } \
 extern "C" mirror::Array* artAllocArrayFromCodeResolved##suffix##suffix2( \
@@ -98,7 +98,7 @@ extern "C" mirror::Array* artAllocArrayFromCodeResolved##suffix##suffix2( \
     REQUIRES_SHARED(Locks::mutator_lock_) { \
   ScopedQuickEntrypointChecks sqec(self); \
   return AllocArrayFromCodeResolved<instrumented_bool>( \
-      klass, component_count, self, allocator_type).Ptr(); \
+      QuickRefArg(klass), component_count, self, allocator_type).Ptr(); \
 } \
 extern "C" mirror::String* artAllocStringFromBytesFromCode##suffix##suffix2( \
     mirror::ByteArray* byte_array, int32_t high, int32_t offset, int32_t byte_count, \
@@ -106,7 +106,7 @@ extern "C" mirror::String* artAllocStringFromBytesFromCode##suffix##suffix2( \
     REQUIRES_SHARED(Locks::mutator_lock_) { \
   ScopedQuickEntrypointChecks sqec(self); \
   StackHandleScope<1> hs(self); \
-  Handle<mirror::ByteArray> handle_array(hs.NewHandle(byte_array)); \
+  Handle<mirror::ByteArray> handle_array(hs.NewHandle(QuickRefArg(byte_array))); \
   return mirror::String::AllocFromByteArray<instrumented_bool>( \
       self, byte_count, handle_array, offset, high, allocator_type).Ptr(); \
 } \
@@ -114,7 +114,7 @@ extern "C" mirror::String* artAllocStringFromCharsFromCode##suffix##suffix2( \
     int32_t offset, int32_t char_count, mirror::CharArray* char_array, Thread* self) \
     REQUIRES_SHARED(Locks::mutator_lock_) { \
   StackHandleScope<1> hs(self); \
-  Handle<mirror::CharArray> handle_array(hs.NewHandle(char_array)); \
+  Handle<mirror::CharArray> handle_array(hs.NewHandle(QuickRefArg(char_array))); \
   return mirror::String::AllocFromCharArray<instrumented_bool>( \
       self, char_count, handle_array, offset, allocator_type).Ptr(); \
 } \
@@ -122,7 +122,7 @@ extern "C" mirror::String* artAllocStringFromStringFromCode##suffix##suffix2( /*
     mirror::String* string, Thread* self) \
     REQUIRES_SHARED(Locks::mutator_lock_) { \
   StackHandleScope<1> hs(self); \
-  Handle<mirror::String> handle_string(hs.NewHandle(string)); \
+  Handle<mirror::String> handle_string(hs.NewHandle(QuickRefArg(string))); \
   return mirror::String::AllocFromString<instrumented_bool>( \
     self, handle_string->GetLength(), handle_string, 0, allocator_type).Ptr(); \
 }

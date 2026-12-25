@@ -29,7 +29,7 @@ extern "C" int artHandleFillArrayDataFromCode(const Instruction::ArrayDataPayloa
                                               Thread* self)
     REQUIRES_SHARED(Locks::mutator_lock_) {
   ScopedQuickEntrypointChecks sqec(self);
-  bool success = FillArrayData(array, payload);
+  bool success = FillArrayData(QuickRefArg(array), payload);
   return success ? 0 : -1;
 }
 

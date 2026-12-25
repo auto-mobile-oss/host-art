@@ -93,6 +93,7 @@
 #include "instrumentation.h"
 #include "intern_table-inl.h"
 #include "interpreter/interpreter.h"
+#include "interpreter/mterp/nterp.h"
 #include "jit/jit.h"
 #include "jit/jit_code_cache.h"
 #include "jit/profile_saver.h"
@@ -1775,7 +1776,10 @@ bool Runtime::Init(RuntimeArgumentMap&& runtime_options_in) {
 
   fingerprint_ = runtime_options.ReleaseOrDefault(Opt::Fingerprint);
 
-  if (runtime_options.GetOrDefault(Opt::Interpret)) {
+  // simee: the heap window's base isn't where nterp's code has it (base/casts.h): the switch
+  // interpreter.
+  const bool no_nterp = ART_HEAP_WINDOW && !interpreter::IsNterpSupported();
+  if (runtime_options.GetOrDefault(Opt::Interpret) || no_nterp) {
     GetInstrumentation()->ForceInterpretOnly();
   }
 

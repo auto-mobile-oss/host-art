@@ -216,7 +216,7 @@ extern "C" mirror::Class* artInitializeStaticStorageFromCode(mirror::Class* klas
   DCHECK(klass != nullptr);
   ClassLinker* class_linker = Runtime::Current()->GetClassLinker();
   StackHandleScope<1> hs(self);
-  Handle<mirror::Class> h_klass = hs.NewHandle(klass);
+  Handle<mirror::Class> h_klass = hs.NewHandle(QuickRefArg(klass));
   bool success = class_linker->EnsureInitialized(
       self, h_klass, /* can_init_fields= */ true, /* can_init_parents= */ true);
   if (UNLIKELY(!success)) {

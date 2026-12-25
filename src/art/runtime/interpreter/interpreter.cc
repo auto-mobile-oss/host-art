@@ -42,7 +42,7 @@ namespace interpreter {
 
 ALWAYS_INLINE static ObjPtr<mirror::Object> ObjArg(uint32_t arg)
     REQUIRES_SHARED(Locks::mutator_lock_) {
-  return reinterpret_cast<mirror::Object*>(arg);
+  return reinterpret_cast32<mirror::Object*>(arg);
 }
 
 static void InterpreterJni(Thread* self,

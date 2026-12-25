@@ -6,6 +6,7 @@
    lsr     w2, wINST, #8               // w2<- A
    GET_VREG w0, w2                     // w0<- vA (object)
    cbz     w0, .L${opcode}_resume
+   WINDOW_REF x0
    ldr     w2, [x0, #MIRROR_OBJECT_CLASS_OFFSET]
    UNPOISON_HEAP_REF w2
    // Fast path: do a comparison without read barrier.
@@ -36,6 +37,7 @@
    UNPOISON_HEAP_REF w3
    cbnz    w3, 5f
 1:
+   WINDOW_REF x2
    ldr     w2, [x2, #MIRROR_CLASS_SUPER_CLASS_OFFSET]
    UNPOISON_HEAP_REF w2
    cmp     w1, w2
@@ -52,10 +54,12 @@
    b       3b
 5:
    // Class in w1 is an array, w3 is the component type.
+   WINDOW_REF x2
    ldr     w2, [x2, #MIRROR_CLASS_COMPONENT_TYPE_OFFSET]
    UNPOISON_HEAP_REF w2
    // Check if object is an array.
    cbz     w2, 2b
+   WINDOW_REF x3
    ldr     w4, [x3, #MIRROR_CLASS_SUPER_CLASS_OFFSET]
    UNPOISON_HEAP_REF w4
    // If the super class of the component type is not null, go slow path.
@@ -64,6 +68,7 @@
    // If the component type is primitive, go slow path.
    cbnz    w3, 2b
    // Check if the object is a primitive array.
+   WINDOW_REF x2
    ldrh    w2, [x2, #MIRROR_CLASS_OBJECT_PRIMITIVE_TYPE_OFFSET]
    cbz     w2, .L${opcode}_resume
    // Go slow path for throwing the exception.
@@ -78,6 +83,7 @@
    lsr     w2, wINST, #12              // w2<- B
    GET_VREG w0, w2                     // w0<- vB (object)
    cbz     w0, .L${opcode}_resume
+   WINDOW_REF x0
    ldr     w2, [x0, #MIRROR_OBJECT_CLASS_OFFSET]
    UNPOISON_HEAP_REF w2
    // Fast path: do a comparison without read barrier.
@@ -110,6 +116,7 @@
    UNPOISON_HEAP_REF w3
    cbnz    w3, 3f
 1:
+   WINDOW_REF x2
    ldr     w2, [x2, #MIRROR_CLASS_SUPER_CLASS_OFFSET]
    UNPOISON_HEAP_REF w2
    cmp     w1, w2
@@ -120,11 +127,13 @@
    b       .L${opcode}_resume
 3:
    // Class in x1 is an array, x3 is the component type of x1, and x2 is the class of the object.
+   WINDOW_REF x2
    ldr     w2, [x2, #MIRROR_CLASS_COMPONENT_TYPE_OFFSET]
    UNPOISON_HEAP_REF w2
    // Check if object is an array.
    cbz     w2, 2b
    // Check of x1 is Object[]
+   WINDOW_REF x3
    ldr     w4, [x3, #MIRROR_CLASS_SUPER_CLASS_OFFSET]
    UNPOISON_HEAP_REF w4
    // If the super class is not Object, go to slow path.
@@ -134,6 +143,7 @@
    // If x1 is a primitive array class, we know the check is false.
    cbnz    w3, 2b
    // Check if x2 is a primitive array class.
+   WINDOW_REF x2
    ldrh    w2, [x2, #MIRROR_CLASS_OBJECT_PRIMITIVE_TYPE_OFFSET]
    cmp     w2, #0
    cset    w0, eq
@@ -166,6 +176,7 @@
    GET_VREG w3, w2                     // w3<- object we're operating on
    ubfx    w2, wINST, #8, #4           // w2<- A
    cbz     w3, common_errNullObject    // object was null
+   WINDOW_REF x3
    .if $wide
    $load   x0, [x3, x0]
    SET_VREG_WIDE x0, w2                // fp[A] <- value
@@ -215,6 +226,7 @@
    GET_VREG w3, w2                     // w3<- object we're operating on
    ubfx    w2, wINST, #8, #4           // w2<- A
    cbz     w3, common_errNullObject    // object was null
+   WINDOW_REF x3
    add     x3, x3, x0
    .if $wide
    $volatile_load x0, [x3]
@@ -265,12 +277,13 @@
    lsr     w2, wINST, #12              // w2<- B
    GET_VREG w2, w2                     // vB (object we're operating on)
    cbz w2, common_errNullObject
+   WINDOW_REF x2
    .if $wide
    $store  x26, [x2, x0]
    .else
    POISON_HEAP_REF_IF_OBJECT $is_object, w26
    $store  w26, [x2, x0]
-   WRITE_BARRIER_IF_OBJECT $is_object, w26, w2, .L${opcode}_skip_write_barrier
+   WRITE_BARRIER_IF_OBJECT $is_object, w26, x2, .L${opcode}_skip_write_barrier
    .endif
    FETCH_ADVANCE_INST 2
    GET_INST_OPCODE ip
@@ -311,13 +324,14 @@
    lsr     w2, wINST, #12              // w2<- B
    GET_VREG w2, w2                     // vB (object we're operating on)
    cbz     w2, common_errNullObject
+   WINDOW_REF x2
    add     x3, x2, x0
    .if $wide
    $volatile_store x26, [x3]
    .else
    POISON_HEAP_REF_IF_OBJECT $is_object, w26
    $volatile_store w26, [x3]
-   WRITE_BARRIER_IF_OBJECT $is_object, w26, w2, .L${opcode}_slow_path_skip_write_barrier
+   WRITE_BARRIER_IF_OBJECT $is_object, w26, x2, .L${opcode}_slow_path_skip_write_barrier
    .endif
    FETCH_ADVANCE_INST 2
    GET_INST_OPCODE ip
@@ -351,6 +365,7 @@
    ldr     w0, [x0, #ART_FIELD_DECLARING_CLASS_OFFSET]
    TEST_IF_MARKING .L${opcode}_read_barrier
 .L${opcode}_resume_after_read_barrier:
+   WINDOW_REF x0
    .if $wide
    ldr     x0, [x0, x1]
    SET_VREG_WIDE x0, w2                // fp[A] <- value
@@ -370,6 +385,7 @@
 .L${opcode}_read_barrier:
    bl      art_quick_read_barrier_mark_reg00
    .if $is_object
+   WINDOW_REF x0
    $load   w0, [x0, x1]
    UNPOISON_HEAP_REF w0
 .L${opcode}_mark_after_load:
@@ -404,6 +420,7 @@
    ldr     w0, [x0, #ART_FIELD_DECLARING_CLASS_OFFSET]
    TEST_IF_MARKING .L${opcode}_slow_path_read_barrier
 .L${opcode}_slow_path_resume_after_read_barrier:
+   WINDOW_REF x0
    add     x0, x0, x1
    .if $wide
    ldar    x0, [x0]
@@ -458,12 +475,13 @@
    ldr     w0, [x0, #ART_FIELD_DECLARING_CLASS_OFFSET]
    TEST_IF_MARKING .L${opcode}_read_barrier
 .L${opcode}_resume_after_read_barrier:
+   WINDOW_REF x0
    .if $wide
    $store  x26, [x0, x1]
    .else
    POISON_HEAP_REF_IF_OBJECT $is_object, w26
    $store  w26, [x0, x1]
-   WRITE_BARRIER_IF_OBJECT $is_object, w26, w0, .L${opcode}_skip_write_barrier
+   WRITE_BARRIER_IF_OBJECT $is_object, w26, x0, .L${opcode}_skip_write_barrier
    .endif
    FETCH_ADVANCE_INST 2
    GET_INST_OPCODE ip
@@ -508,13 +526,14 @@
    ldr     w0, [x0, #ART_FIELD_DECLARING_CLASS_OFFSET]
    TEST_IF_MARKING .L${opcode}_slow_path_read_barrier
 .L${opcode}_slow_path_resume_after_read_barrier:
+   WINDOW_REF x0
    add     x1, x0, x1
    .if $wide
    $volatile_store    x26, [x1]
    .else
    POISON_HEAP_REF_IF_OBJECT $is_object, w26
    $volatile_store    w26, [x1]
-   WRITE_BARRIER_IF_OBJECT $is_object, w26, w0, .L${opcode}_slow_path_skip_write_barrier
+   WRITE_BARRIER_IF_OBJECT $is_object, w26, x0, .L${opcode}_slow_path_skip_write_barrier
    .endif
    FETCH_ADVANCE_INST 2
    GET_INST_OPCODE ip

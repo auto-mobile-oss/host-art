@@ -50,6 +50,7 @@ extern "C" Context* artInvokeObsoleteMethod(ArtMethod* method, Thread* self)
 // Called by generated code to throw an exception.
 extern "C" Context* artDeliverExceptionFromCode(mirror::Throwable* exception, Thread* self)
     REQUIRES_SHARED(Locks::mutator_lock_) {
+  exception = QuickRefArg(exception);
   /*
    * exception may be null, in which case this routine should
    * throw NPE.  NOTE: this is a convenience for generated code,
@@ -137,6 +138,8 @@ extern "C" Context* artThrowClassCastException(mirror::Class* dest_type,
                                                Thread* self)
     REQUIRES_SHARED(Locks::mutator_lock_) {
   ScopedQuickEntrypointChecks sqec(self);
+  dest_type = QuickRefArg(dest_type);
+  src_type = QuickRefArg(src_type);
   if (dest_type == nullptr) {
     // Find the target class for check cast using the bitstring check (dest_type == null).
     NthCallerVisitor visitor(self, 0u);
@@ -169,7 +172,7 @@ extern "C" Context* artThrowClassCastExceptionForObject(mirror::Object* obj,
                                                         Thread* self)
     REQUIRES_SHARED(Locks::mutator_lock_) {
   DCHECK(obj != nullptr);
-  return artThrowClassCastException(dest_type, obj->GetClass(), self);
+  return artThrowClassCastException(dest_type, QuickRefArg(obj)->GetClass(), self);
 }
 
 extern "C" Context* artThrowArrayStoreException(mirror::Object* array,
@@ -177,7 +180,7 @@ extern "C" Context* artThrowArrayStoreException(mirror::Object* array,
                                                 Thread* self)
     REQUIRES_SHARED(Locks::mutator_lock_) {
   ScopedQuickEntrypointChecks sqec(self);
-  ThrowArrayStoreException(value->GetClass(), array->GetClass());
+  ThrowArrayStoreException(QuickRefArg(value)->GetClass(), QuickRefArg(array)->GetClass());
   std::unique_ptr<Context> context = self->QuickDeliverException();
   DCHECK(context != nullptr);
   return context.release();

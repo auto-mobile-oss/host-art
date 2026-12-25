@@ -96,7 +96,7 @@ artJniUnlockObject(mirror::Object* locked, Thread* self) NO_THREAD_SAFETY_ANALYS
     self->ClearException();
   }
   // Decode locked object and unlock, before popping local references.
-  locked->MonitorExit(self);
+  QuickRefArg(locked)->MonitorExit(self);
   if (UNLIKELY(self->IsExceptionPending())) {
     LOG(FATAL) << "Exception during implicit MonitorExit for synchronized native method:\n"
         << self->GetException()->Dump()

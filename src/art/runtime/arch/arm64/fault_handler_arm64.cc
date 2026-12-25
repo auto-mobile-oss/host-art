@@ -20,6 +20,7 @@
 
 #include "arch/instruction_set.h"
 #include "art_method.h"
+#include "base/casts.h"
 #include "base/hex_dump.h"
 #include "base/logging.h"  // For VLOG.
 #include "base/macros.h"
@@ -77,7 +78,8 @@ uintptr_t FaultManager::GetFaultSp(void* context) {
 }
 
 bool NullPointerHandler::Action([[maybe_unused]] int sig, siginfo_t* info, void* context) {
-  uintptr_t fault_address = reinterpret_cast<uintptr_t>(info->si_addr);
+  // simee: with ART_HEAP_WINDOW a null reference reads at the window's base plus the offset.
+  uintptr_t fault_address = reinterpret_cast<uintptr_t>(info->si_addr) - HeapWindowBase();
   if (!IsValidFaultAddress(fault_address)) {
     return false;
   }

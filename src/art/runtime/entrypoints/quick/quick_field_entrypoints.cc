@@ -437,7 +437,7 @@ extern "C" int artSet16InstanceFromCode(uint32_t field_idx,
 extern "C" mirror::Object* artReadBarrierMark(mirror::Object* obj)
     REQUIRES_SHARED(Locks::mutator_lock_) {
   DCHECK(gUseReadBarrier);
-  return ReadBarrier::Mark(obj);
+  return ReadBarrier::Mark(QuickRefArg(obj));
 }
 
 // Read barrier entrypoint for heap references.
@@ -449,6 +449,7 @@ extern "C" mirror::Object* artReadBarrierSlow([[maybe_unused]] mirror::Object* r
     REQUIRES_SHARED(Locks::mutator_lock_) {
   // Used only in connection with non-volatile loads.
   DCHECK(gUseReadBarrier);
+  obj = QuickRefArg(obj);
   uint8_t* raw_addr = reinterpret_cast<uint8_t*>(obj) + offset;
   mirror::HeapReference<mirror::Object>* ref_addr =
      reinterpret_cast<mirror::HeapReference<mirror::Object>*>(raw_addr);

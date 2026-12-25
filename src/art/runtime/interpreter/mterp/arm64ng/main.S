@@ -1386,7 +1386,7 @@ END \name
    .if \is_object
    cbz     \value, \label
    ldr     ip, [xSELF, #THREAD_CARD_TABLE_OFFSET]
-   lsr     wip2, \holder, #CARD_TABLE_CARD_SHIFT
+   lsr     ip2, \holder, #CARD_TABLE_CARD_SHIFT  // `holder` is the full address.
    strb    wip, [ip, ip2]
 \label:
    .endif
@@ -1578,6 +1578,7 @@ OAT_ENTRY ExecuteNterpWithClinitImpl
     // on art_quick_resolution_trampoline to always have a suspend point before
     // calling back here.
     ldr wip, [x0, #ART_METHOD_DECLARING_CLASS_OFFSET]
+    WINDOW_REF ip
     ldr wip2, [ip, #MIRROR_CLASS_STATUS_OFFSET]
     lsr wip2, wip2, #MIRROR_CLASS_STATUS_SHIFT
     cmp wip2, #MIRROR_CLASS_STATUS_VISIBLY_INITIALIZED
