@@ -53,6 +53,7 @@ namespace art HIDDEN {
 namespace arm64 {
 
 using helpers::CPURegisterFrom;
+using helpers::EmitHeapWindowBase;
 using helpers::HeapOperand;
 using helpers::LocationFrom;
 using helpers::StackOperandFrom;
@@ -1467,6 +1468,9 @@ bool FastCompilerARM64::HandleInvoke(const Instruction& instruction,
     }
   }
 
+  if (invoke_type == kVirtual || invoke_type == kInterface) {
+    EmitHeapWindowBase(GetVIXLAssembler(), kArtMethodRegister);
+  }
   if (invoke_type == kVirtual) {
     size_t method_offset =
         mirror::Class::EmbeddedVTableEntryOffset(offset, kArm64PointerSize).SizeValue();
@@ -1541,7 +1545,7 @@ bool FastCompilerARM64::BuildLoadString(uint32_t vreg,
                                                            string_index,
                                                            h_str,
                                                            code_generation_data_.get()));
-  __ Ldr(dst.W(), MemOperand(dst.X()));
+  __ Ldr(dst.W(), HeapOperand(dst.W()));
   DoReadBarrierOn(dst);
   UpdateLocal(vreg, /* is_object= */ true, /* is_wide= */ false, /* can_be_null= */ false);
   return true;
@@ -1578,7 +1582,7 @@ bool FastCompilerARM64::BuildLoadClass(uint32_t vreg,
                                                           type_index,
                                                           h_klass,
                                                           code_generation_data_.get()));
-  __ Ldr(dst.W(), MemOperand(dst.X()));
+  __ Ldr(dst.W(), HeapOperand(dst.W()));
   DoReadBarrierOn(dst);
   UpdateLocal(vreg, /* is_object= */ true, /* is_wide= */ false, /* can_be_null= */ false);
   return true;
@@ -1614,7 +1618,7 @@ bool FastCompilerARM64::BuildNewInstance(uint32_t vreg,
                                                               type_index,
                                                               h_klass,
                                                               code_generation_data_.get()));
-  __ Ldr(cls_reg.W(), MemOperand(cls_reg.X()));
+  __ Ldr(cls_reg.W(), HeapOperand(cls_reg.W()));
   DoReadBarrierOn(cls_reg);
 
   QuickEntrypointEnum entrypoint = kQuickAllocObjectInitialized;
@@ -1671,7 +1675,7 @@ bool FastCompilerARM64::BuildNewArray(dex::TypeIndex type_index,
                                                                 h_klass,
                                                                 code_generation_data_.get()));
   }
-  __ Ldr(cls_reg.W(), MemOperand(cls_reg.X()));
+  __ Ldr(cls_reg.W(), HeapOperand(cls_reg.W()));
   DoReadBarrierOn(cls_reg);
   if (!MoveLocation(LocationFrom(calling_convention.GetRegisterAt(1)),
                     length_location,
@@ -1790,8 +1794,8 @@ bool FastCompilerARM64::BuildCheckCast(uint32_t vreg, dex::TypeIndex type_index,
                                                           type_index,
                                                           h_klass,
                                                           code_generation_data_.get()));
-  __ Ldr(cls.W(), MemOperand(cls.X()));
-  __ Ldr(obj_cls.W(), MemOperand(obj.X()));
+  __ Ldr(cls.W(), HeapOperand(cls.W()));
+  __ Ldr(obj_cls.W(), HeapOperand(obj.W()));
   __ Cmp(cls.W(), obj_cls.W());
   __ B(eq, &exit);
 
@@ -1851,8 +1855,8 @@ bool FastCompilerARM64::BuildInstanceOf(uint32_t vreg,
                                                             h_klass,
                                                             code_generation_data_.get()));
   }
-  __ Ldr(cls.W(), MemOperand(cls.X()));
-  __ Ldr(obj_cls.W(), MemOperand(obj.X()));
+  __ Ldr(cls.W(), HeapOperand(cls.W()));
+  __ Ldr(obj_cls.W(), HeapOperand(obj.W()));
   __ Cmp(cls.W(), obj_cls.W());
   __ B(eq, &set_one);
 
@@ -1918,7 +1922,12 @@ void FastCompilerARM64::DoWriteBarrierOn(Register holder,
   Register card = temps.AcquireX();
   Register temp = overwrite_holder ? holder : temps.AcquireW();
   __ Ldr(card, MemOperand(tr, Thread::CardTableOffset<kArm64PointerSize>().Int32Value()));
-  __ Lsr(temp, holder, gc::accounting::CardTable::kCardShift);
+  if (kHeapWindowHigh != 0u) {
+    EmitHeapWindowBase(GetVIXLAssembler(), holder);
+    __ Lsr(temp.X(), holder.X(), gc::accounting::CardTable::kCardShift);
+  } else {
+    __ Lsr(temp, holder, gc::accounting::CardTable::kCardShift);
+  }
   __ Strb(card, MemOperand(card, temp.X()));
 }
 
@@ -2566,7 +2575,7 @@ bool FastCompilerARM64::BuildStaticFieldAccess(const Instruction& instruction,
                                                              h_klass,
                                                              code_generation_data_.get()));
   }
-  __ Ldr(temp.W(), MemOperand(temp.X()));
+  __ Ldr(temp.W(), HeapOperand(temp.W()));
   DoReadBarrierOn(temp);
   MemOperand mem = HeapOperand(temp.W(), field->GetOffset());
   if (is_put) {
@@ -3511,7 +3520,7 @@ bool FastCompilerARM64::ProcessDexInstruction(const Instruction& instruction,
       MemOperand exception =
           MemOperand(tr, Thread::ExceptionOffset<kArm64PointerSize>().Int32Value());
       __ Ldr(WRegisterFrom(new_location), exception);
-      __ Str(wzr, exception);
+      __ Str(xzr, exception);  // simee: all 64 bits, for the heap window's base.
       UpdateLocal(
           register_index, /* is_object= */ true, /* is_wide= */ false, /* can_be_null= */ false);
       return true;

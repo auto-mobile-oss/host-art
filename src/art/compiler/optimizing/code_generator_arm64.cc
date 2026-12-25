@@ -75,6 +75,7 @@ using helpers::ArtVixlRegCodeCoherentForRegSet;
 using helpers::CPURegisterFrom;
 using helpers::DRegisterFrom;
 using helpers::FPRegisterFrom;
+using helpers::EmitHeapWindowBase;
 using helpers::HeapOperand;
 using helpers::HeapOperandFrom;
 using helpers::InputCPURegisterOrZeroRegAt;
@@ -1646,7 +1647,12 @@ void CodeGeneratorARM64::MarkGCCard(Register object) {
   // Load the address of the card table into `card`.
   __ Ldr(card, MemOperand(tr, Thread::CardTableOffset<kArm64PointerSize>().Int32Value()));
   // Calculate the offset (in the card table) of the card corresponding to `object`.
-  __ Lsr(temp, object, gc::accounting::CardTable::kCardShift);
+  if (kHeapWindowHigh != 0u) {
+    EmitHeapWindowBase(GetVIXLAssembler(), object);
+    __ Lsr(temp.X(), object.X(), gc::accounting::CardTable::kCardShift);
+  } else {
+    __ Lsr(temp, object, gc::accounting::CardTable::kCardShift);
+  }
   // Write the `art::gc::accounting::CardTable::kCardDirty` value into the
   // `object`'s card.
   //
@@ -1671,7 +1677,12 @@ void CodeGeneratorARM64::CheckGCCardIsValid(Register object) {
   // Load the address of the card table into `card`.
   __ Ldr(card, MemOperand(tr, Thread::CardTableOffset<kArm64PointerSize>().Int32Value()));
   // Calculate the offset (in the card table) of the card corresponding to `object`.
-  __ Lsr(temp, object, gc::accounting::CardTable::kCardShift);
+  if (kHeapWindowHigh != 0u) {
+    EmitHeapWindowBase(GetVIXLAssembler(), object);
+    __ Lsr(temp.X(), object.X(), gc::accounting::CardTable::kCardShift);
+  } else {
+    __ Lsr(temp, object, gc::accounting::CardTable::kCardShift);
+  }
   // assert (!clean || !self->is_gc_marking)
   __ Ldrb(temp, MemOperand(card, temp.X()));
   static_assert(gc::accounting::CardTable::kCardClean == 0);
@@ -1986,6 +1997,9 @@ void CodeGeneratorARM64::LoadAcquire(HInstruction* instruction,
   DCHECK(!src.IsPreIndex());
   DCHECK(!src.IsPostIndex());
 
+  if (src.GetBaseHigh() != 0u) {
+    EmitHeapWindowBase(masm, src.GetBaseRegister());
+  }
   // TODO(vixl): Let the MacroAssembler handle MemOperand.
   __ Add(temp_base, src.GetBaseRegister(), OperandFromMemOperand(src));
   {
@@ -2102,6 +2116,9 @@ void CodeGeneratorARM64::StoreRelease(HInstruction* instruction,
   DCHECK(!dst.IsPreIndex());
   DCHECK(!dst.IsPostIndex());
 
+  if (dst.GetBaseHigh() != 0u) {
+    EmitHeapWindowBase(masm, dst.GetBaseRegister());
+  }
   // TODO(vixl): Let the MacroAssembler handle this.
   Operand op = OperandFromMemOperand(dst);
   __ Add(temp_base, dst.GetBaseRegister(), op);
@@ -2944,7 +2961,7 @@ void InstructionCodeGeneratorARM64::VisitArrayGet(HArrayGet* instruction) {
           int64_t adjusted_offset =
               static_cast<int64_t>(count_offset) - static_cast<int64_t>(offset);
           // Note that `adjusted_offset` is negative, so this will be a LDUR.
-          __ Ldr(length, MemOperand(obj.X(), adjusted_offset));
+          __ Ldr(length, MemOperand(obj.X(), adjusted_offset).WithBaseHigh(kHeapWindowHigh));
         } else {
           __ Ldr(length, HeapOperand(obj, count_offset));
         }
@@ -4917,6 +4934,7 @@ void InstructionCodeGeneratorARM64::VisitInvokeInterface(HInvokeInterface* invok
 
   // If we're compiling baseline, update the inline cache.
   codegen_->MaybeGenerateInlineCacheCheck(invoke, temp);
+  EmitHeapWindowBase(GetVIXLAssembler(), temp);
 
   // The register ip1 is required to be used for the hidden argument in
   // art_quick_imt_conflict_trampoline, so prevent VIXL from using it.
@@ -4996,6 +5014,22 @@ void LocationsBuilderARM64::VisitInvokeStaticOrDirect(HInvokeStaticOrDirect* inv
 
 static bool TryGenerateIntrinsicCode(HInvoke* invoke, CodeGeneratorARM64* codegen) {
   if (invoke->GetLocations()->Intrinsified()) {
+    if (kHeapWindowHigh != 0u) {
+      LocationSummary* locations = invoke->GetLocations();
+      MacroAssembler* masm = codegen->GetVIXLAssembler();
+      for (size_t i = 0, count = locations->GetInputCount(); i != count; ++i) {
+        HInstruction* input = invoke->InputAt(i);
+        if (input->GetType() == DataType::Type::kReference && locations->InAt(i).IsRegister()) {
+          Register ref = helpers::WRegisterFrom(locations->InAt(i));
+          vixl::aarch64::Label is_null;
+          if (input->CanBeNull()) {
+            masm->Cbz(ref, &is_null);
+          }
+          EmitHeapWindowBase(masm, ref);
+          masm->Bind(&is_null);
+        }
+      }
+    }
     IntrinsicCodeGeneratorARM64 intrinsic(codegen);
     intrinsic.Dispatch(invoke);
     return true;
@@ -5227,6 +5261,7 @@ void CodeGeneratorARM64::GenerateVirtualCall(
 
   // If we're compiling baseline, update the inline cache.
   MaybeGenerateInlineCacheCheck(invoke, temp);
+  EmitHeapWindowBase(GetVIXLAssembler(), temp);
 
   // temp = temp->GetMethodAt(method_offset);
   __ Ldr(temp, MemOperand(temp, method_offset));
@@ -5861,6 +5896,7 @@ void InstructionCodeGeneratorARM64::VisitLoadClass(HLoadClass* cls) NO_THREAD_SA
       __ Ldr(out, codegen_->DeduplicateJitClassLiteral(cls->GetDexFile(),
                                                        cls->GetTypeIndex(),
                                                        cls->GetClass()));
+      EmitHeapWindowBase(GetVIXLAssembler(), out);
       codegen_->GenerateGcRootFieldLoad(cls,
                                         out_loc,
                                         out.X(),
@@ -5955,6 +5991,7 @@ void InstructionCodeGeneratorARM64::VisitLoadMethodType(HLoadMethodType* load) {
       __ Ldr(out, codegen_->DeduplicateJitMethodTypeLiteral(load->GetDexFile(),
                                                             load->GetProtoIndex(),
                                                             load->GetMethodType()));
+      EmitHeapWindowBase(GetVIXLAssembler(), out);
       codegen_->GenerateGcRootFieldLoad(load,
                                         out_loc,
                                         out.X(),
@@ -5988,7 +6025,7 @@ void LocationsBuilderARM64::VisitClearException(HClearException* clear) {
 }
 
 void InstructionCodeGeneratorARM64::VisitClearException([[maybe_unused]] HClearException* clear) {
-  __ Str(wzr, GetExceptionTlsAddress());
+  __ Str(xzr, GetExceptionTlsAddress());  // simee: all 64 bits, for the heap window's base.
 }
 
 HLoadString::LoadKind CodeGeneratorARM64::GetSupportedLoadStringKind(
@@ -6091,6 +6128,7 @@ void InstructionCodeGeneratorARM64::VisitLoadString(HLoadString* load) NO_THREAD
       __ Ldr(out, codegen_->DeduplicateJitStringLiteral(load->GetDexFile(),
                                                         load->GetStringIndex(),
                                                         load->GetString()));
+      EmitHeapWindowBase(GetVIXLAssembler(), out);
       codegen_->GenerateGcRootFieldLoad(load,
                                         out_loc,
                                         out.X(),
@@ -7156,6 +7194,11 @@ void CodeGeneratorARM64::GenerateFieldLoadWithBakerReadBarrier(HInstruction* ins
   uint32_t custom_data = use_load_acquire
       ? EncodeBakerReadBarrierAcquireData(src.GetBaseRegister().GetCode(), obj.GetCode())
       : EncodeBakerReadBarrierFieldData(src.GetBaseRegister().GetCode(), obj.GetCode());
+  // The load and the thunk use both as addresses.
+  EmitHeapWindowBase(GetVIXLAssembler(), obj);
+  if (!src.GetBaseRegister().Aliases(obj)) {
+    EmitHeapWindowBase(GetVIXLAssembler(), src.GetBaseRegister());
+  }
 
   {
     ExactAssemblyScope guard(GetVIXLAssembler(),
@@ -7269,6 +7312,7 @@ void CodeGeneratorARM64::GenerateArrayLoadWithBakerReadBarrier(HArrayGet* instru
     temp = WRegisterFrom(instruction->GetLocations()->GetTemp(0));
     __ Add(temp.X(), obj.X(), Operand(data_offset));
   }
+  EmitHeapWindowBase(GetVIXLAssembler(), temp);
 
   uint32_t custom_data = EncodeBakerReadBarrierArrayData(temp.GetCode());
 
@@ -7386,6 +7430,7 @@ void LocationsBuilderARM64::VisitClassTableGet(HClassTableGet* instruction) {
 
 void InstructionCodeGeneratorARM64::VisitClassTableGet(HClassTableGet* instruction) {
   LocationSummary* locations = instruction->GetLocations();
+  EmitHeapWindowBase(GetVIXLAssembler(), XRegisterFrom(locations->InAt(0)));
   if (instruction->GetTableKind() == HClassTableGet::TableKind::kVTable) {
     uint32_t method_offset = mirror::Class::EmbeddedVTableEntryOffset(
         instruction->GetIndex(), kArm64PointerSize).SizeValue();
@@ -7412,7 +7457,7 @@ MemOperand InstructionCodeGeneratorARM64::VecNEONAddress(
 
   if (instruction->InputAt(1)->IsIntermediateAddressIndex()) {
     DCHECK(!is_string_char_at);
-    return MemOperand(base.X(), InputRegisterAt(instruction, 1).X());
+    return MemOperand(base.X(), InputRegisterAt(instruction, 1).X()).WithBaseHigh(kHeapWindowHigh);
   }
 
   Location index = locations->InAt(1);
@@ -7609,6 +7654,7 @@ void CodeGeneratorARM64::CompileBakerReadBarrierThunk(Arm64Assembler& assembler,
       temps.Exclude(ip0, ip1);
       vixl::aarch64::Label return_label, not_marked, forwarding_address;
       __ Cbz(root_reg, &return_label);
+      EmitHeapWindowBase(assembler.GetVIXLAssembler(), root_reg);
       MemOperand lock_word(root_reg.X(), mirror::Object::MonitorOffset().Int32Value());
       __ Ldr(ip0.W(), lock_word);
       __ Tbz(ip0.W(), LockWord::kMarkBitStateShift, &not_marked);

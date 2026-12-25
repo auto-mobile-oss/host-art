@@ -188,11 +188,21 @@ inline vixl::aarch64::SVEMemOperand SveStackOperandFrom(Location location) {
   return vixl::aarch64::SVEMemOperand(vixl::aarch64::sp, location.GetStackIndex());
 }
 
+// simee: makes the X register of a non-null 32-bit heap reference its address (base/casts.h).
+// HeapOperand's loads and stores do it themselves; this is for the reference's other uses as an
+// address. The register still reads as the same reference through its W name.
+inline void EmitHeapWindowBase(vixl::aarch64::MacroAssembler* masm,
+                               const vixl::aarch64::Register& ref) {
+  if (kHeapWindowHigh != 0u) {
+    masm->Movk(ref.X(), kHeapWindowHigh, 32);
+  }
+}
+
 inline vixl::aarch64::MemOperand HeapOperand(const vixl::aarch64::Register& base,
                                                     size_t offset = 0) {
   // A heap reference must be 32bit, so fit in a W register.
   DCHECK(base.IsW());
-  return vixl::aarch64::MemOperand(base.X(), offset);
+  return vixl::aarch64::MemOperand(base.X(), offset).WithBaseHigh(kHeapWindowHigh);
 }
 
 inline vixl::aarch64::MemOperand HeapOperand(const vixl::aarch64::Register& base,
@@ -201,7 +211,8 @@ inline vixl::aarch64::MemOperand HeapOperand(const vixl::aarch64::Register& base
                                                     unsigned shift_amount = 0) {
   // A heap reference must be 32bit, so fit in a W register.
   DCHECK(base.IsW());
-  return vixl::aarch64::MemOperand(base.X(), regoffset, shift, shift_amount);
+  return vixl::aarch64::MemOperand(base.X(), regoffset, shift, shift_amount)
+      .WithBaseHigh(kHeapWindowHigh);
 }
 
 inline vixl::aarch64::MemOperand HeapOperand(const vixl::aarch64::Register& base,

@@ -147,7 +147,10 @@ HInvokeStaticOrDirect::DispatchInfo HSharpening::SharpenLoadMethod(
     code_ptr_location = CodePtrLocation::kCallArtMethod;
   }
 
-  if (method_load_kind != MethodLoadKind::kRuntimeCall && callee->IsCriticalNative()) {
+  // simee: not with the heap window, see OptimizingCompiler::JitCompile.
+  if (!ART_HEAP_WINDOW &&
+      method_load_kind != MethodLoadKind::kRuntimeCall &&
+      callee->IsCriticalNative()) {
     DCHECK_NE(method_load_kind, MethodLoadKind::kRecursive);
     DCHECK(callee->IsStatic());
     code_ptr_location = CodePtrLocation::kCallCriticalNative;

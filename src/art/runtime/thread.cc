@@ -4482,6 +4482,8 @@ class ReferenceMapVisitor : public StackVisitor {
             LOG(FATAL) << "Found an unsaved callee-save register " << i << " (null GPRAddress) "
                        << "set in register_mask=" << register_mask << " at " << DescribeLocation();
           }
+          // simee: compiled code may leave the heap window's base in or out of the register.
+          *ref_addr = QuickRefArg(*ref_addr);
           if (*ref_addr != nullptr) {
             vreg_info.VisitRegister(ref_addr, i, this);
           }

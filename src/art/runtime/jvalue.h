@@ -18,6 +18,7 @@
 #define ART_RUNTIME_JVALUE_H_
 
 #include "base/locks.h"
+#include "base/casts.h"
 #include "base/macros.h"
 
 #include <stdint.h>
@@ -59,8 +60,9 @@ union PACKED(alignof(mirror::Object*)) JValue {
   int64_t GetJ() const { return j; }
   void SetJ(int64_t new_j) { j = new_j; }
 
+  // simee: a value that quick code returned is a 32-bit reference (QuickRefArg).
   mirror::Object* GetL() const REQUIRES_SHARED(Locks::mutator_lock_) {
-    return l;
+    return QuickRefArg(l);
   }
   ALWAYS_INLINE
   void SetL(ObjPtr<mirror::Object> new_l) REQUIRES_SHARED(Locks::mutator_lock_);
@@ -75,7 +77,10 @@ union PACKED(alignof(mirror::Object*)) JValue {
     j = static_cast<int64_t>(new_z);  // Zero-extend to 64 bits.
   }
 
-  mirror::Object** GetGCRoot() { return &l; }
+  mirror::Object** GetGCRoot() {
+    l = QuickRefArg(l);
+    return &l;
+  }
 
  private:
   uint8_t z;

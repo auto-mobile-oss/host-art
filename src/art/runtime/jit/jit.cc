@@ -1715,6 +1715,11 @@ void Jit::MaybeEnqueueCompilation(ArtMethod* method, Thread* self) {
     return;
   }
 
+  // simee: OptimizingCompiler::JitCompile makes no stubs for native methods then.
+  if (ART_HEAP_WINDOW && method->IsNative()) {
+    return;
+  }
+
   if (GetCodeCache()->ContainsPc(method->GetEntryPointFromQuickCompiledCode())) {
     if (!method->IsNative() && !code_cache_->IsOsrCompiled(method)) {
       // If we already have compiled code for it, nterp may be stuck in a loop.
@@ -1782,6 +1787,11 @@ void Jit::MaybeEnqueueFastCompilation(ArtMethod* method, Thread* self) {
   }
 
   if (IgnoreSamplesForMethod(method)) {
+    return;
+  }
+
+  // simee: OptimizingCompiler::JitCompile makes no stubs for native methods then.
+  if (ART_HEAP_WINDOW && method->IsNative()) {
     return;
   }
 

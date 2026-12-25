@@ -1358,6 +1358,11 @@ bool OptimizingCompiler::JitCompile(Thread* self,
   };
 
   if (UNLIKELY(method->IsNative())) {
+    // simee: the JNI compiler knows neither the heap window nor Apple's stack arguments; the
+    // generic JNI trampoline does both.
+    if (ART_HEAP_WINDOW) {
+      return false;
+    }
     // Use GenericJniTrampoline for critical native methods in debuggable runtimes. We don't
     // support calling method entry / exit hooks for critical native methods yet.
     // TODO(mythria): Add support for calling method entry / exit hooks in JITed stubs for critical

@@ -18,6 +18,9 @@
 
 #include <errno.h>
 #include <stdio.h>
+#include <stdlib.h>
+
+#include <string>
 #if !defined(_WIN32)
 #include <fcntl.h>
 #include <sys/mman.h>
@@ -72,6 +75,26 @@ static bool IsSealFutureWriteSupportedInternal() {
 bool IsSealFutureWriteSupported() {
   static bool is_seal_future_write_supported = IsSealFutureWriteSupportedInternal();
   return is_seal_future_write_supported;
+}
+
+#elif defined(__APPLE__)
+
+// simee: no memfd on macOS. A temporary file with no name maps twice as well, writable in one view
+// and executable in the other, which the JIT needs (an unsigned shared memory object can't be
+// executed).
+int memfd_create([[maybe_unused]] const char* name, [[maybe_unused]] unsigned int flags) {
+  const char* dir = getenv("TMPDIR");
+  std::string path = std::string(dir != nullptr ? dir : "/tmp") + "/simee-art-XXXXXX";
+  int fd = mkstemp(path.data());
+  if (fd != -1) {
+    unlink(path.c_str());
+    fcntl(fd, F_SETFD, FD_CLOEXEC);
+  }
+  return fd;
+}
+
+bool IsSealFutureWriteSupported() {
+  return false;
 }
 
 #else  // __linux__

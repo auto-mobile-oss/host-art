@@ -24,6 +24,8 @@
 
 #if defined(__linux__)
 #include <sys/prctl.h>
+#elif defined(__APPLE__)
+#include <mach/vm_inherit.h>
 #endif
 
 #include <map>
@@ -899,6 +901,10 @@ int MemMap::MadviseDontFork() {
 #if defined(__linux__)
   if (base_begin_ != nullptr || base_size_ != 0) {
     return madvise(base_begin_, base_size_, MADV_DONTFORK);
+  }
+#elif defined(__APPLE__)
+  if (base_begin_ != nullptr || base_size_ != 0) {
+    return minherit(base_begin_, base_size_, VM_INHERIT_NONE);
   }
 #endif
   return -1;

@@ -2407,6 +2407,7 @@ ENTRY_ALIGNED art_quick_read_barrier_mark_introspection, 512
     UNPOISON_HEAP_REF wIP0
     // If reference is null, just return it in the right register.
     cbz   wIP0, .Lmark_introspection_return
+    WINDOW_REF xIP0
     // Use wIP1 as temp and check the mark bit of the reference.
     ldr   wIP1, [xIP0, #MIRROR_OBJECT_LOCK_WORD_OFFSET]
     tbz   wIP1, #LOCK_WORD_MARK_BIT_SHIFT, .Lmark_introspection_unmarked

@@ -1908,6 +1908,10 @@ bool Runtime::Init(RuntimeArgumentMap&& runtime_options_in) {
   callbacks_->AddThreadLifecycleCallback(Dbg::GetThreadLifecycleCallback());
 
   jit_options_.reset(jit::JitOptions::CreateFromRuntimeArguments(runtime_options));
+  if (no_nterp) {
+    // simee: compiled code has the same base in it.
+    jit_options_->SetUseJitCompilation(false);
+  }
   if (IsAotCompiler()) {
     // If we are already the compiler at this point, we must be dex2oat. Don't create the jit in
     // this case.

@@ -63,6 +63,7 @@ namespace arm64 {
 
 using helpers::CPURegisterFrom;
 using helpers::DRegisterFrom;
+using helpers::EmitHeapWindowBase;
 using helpers::HeapOperand;
 using helpers::LocationFrom;
 using helpers::Int64FromLocation;
@@ -2198,6 +2199,8 @@ void IntrinsicCodeGeneratorARM64::VisitStringCompareTo(HInvoke* invoke) {
     // Adjust temp1 and temp2 from string pointers to data pointers.
     __ Add(temp1, temp1, Operand(value_offset));
     __ Add(temp2, temp2, Operand(value_offset));
+    EmitHeapWindowBase(masm, temp1);
+    EmitHeapWindowBase(masm, temp2);
 
     // Complete the move of the compression flag.
     __ Sub(temp0, temp0, Operand(temp3));
@@ -4874,6 +4877,7 @@ static void GenerateVarHandleTarget(HInvoke* invoke,
                                          ArtField::DeclaringClassOffset().Int32Value(),
                                          /*fixup_label=*/nullptr,
                                          codegen->GetCompilerReadBarrierOption());
+        EmitHeapWindowBase(masm, target.object);
       }
     }
   } else {
@@ -6058,6 +6062,7 @@ void IntrinsicCodeGeneratorARM64::VisitMethodHandleInvokeExact(HInvoke* invoke) 
     // Re-using receiver class register to store vtable.
     constexpr uint32_t vtable_offset =
         mirror::Class::EmbeddedVTableOffset(art::PointerSize::k64).Int32Value();
+    EmitHeapWindowBase(masm, receiver_class);
     __ Add(receiver_class.X(), receiver_class.X(), vtable_offset);
     __ Ldr(method, MemOperand(receiver_class.X(), temp, Extend::UXTW, 3u));
     __ B(&execute_target_method);
@@ -6104,6 +6109,7 @@ void IntrinsicCodeGeneratorARM64::VisitMethodHandleInvokeExact(HInvoke* invoke) 
     __ Ldr(method.W(), HeapOperand(receiver.W(), mirror::Object::ClassOffset()));
     codegen_->GetAssembler()->MaybeUnpoisonHeapReference(method.W());
 
+    EmitHeapWindowBase(masm, method);
     __ Ldr(method, MemOperand(method, mirror::Class::ImtPtrOffset(PointerSize::k64).Int32Value()));
     __ Ldr(method, MemOperand(method, temp, Extend::UXTW, 3u));
 

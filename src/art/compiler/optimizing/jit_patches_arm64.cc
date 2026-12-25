@@ -48,7 +48,7 @@ static void PatchJitRootUse(uint8_t* code,
   uintptr_t address =
       reinterpret_cast<uintptr_t>(roots_data) + index_in_table * sizeof(GcRoot<mirror::Object>);
   uint8_t* data = code + literal_offset;
-  reinterpret_cast<uint32_t*>(data)[0] = dchecked_integral_cast<uint32_t>(address);
+  reinterpret_cast<uint32_t*>(data)[0] = static_cast<uint32_t>(address);
 }
 
 void JitPatchesARM64::EmitJitRootPatches(
@@ -77,7 +77,7 @@ void JitPatchesARM64::EmitJitRootPatches(
 
 vixl::aarch64::Literal<uint32_t>* JitPatchesARM64::DeduplicateBootImageAddressLiteral(
     uint64_t address) {
-  return DeduplicateUint32Literal(dchecked_integral_cast<uint32_t>(address));
+  return DeduplicateUint32Literal(static_cast<uint32_t>(address));
 }
 
 vixl::aarch64::Literal<uint32_t>* JitPatchesARM64::DeduplicateJitStringLiteral(

@@ -24,7 +24,7 @@ namespace art HIDDEN {
 namespace jit {
 
 // The following methods will be directly invoked by our own JIT/AOT compiled
-// code.
+// code. simee: like a quick entry point, they get references as 32 bits (QuickRefArg).
 
 static void EmptyMethod() {}
 static int32_t ReturnZero() { return 0; }
@@ -36,6 +36,7 @@ static int32_t ReturnFirstArgMethod([[maybe_unused]] ArtMethod* method, int32_t 
 template <int offset, typename T>
 static std::conditional_t<(sizeof(T) < sizeof(int32_t)), int32_t, T> ReturnFieldAt(
     [[maybe_unused]] ArtMethod* method, mirror::Object* obj) REQUIRES_SHARED(Locks::mutator_lock_) {
+  obj = QuickRefArg(obj);
   return obj->GetFieldPrimitive<T, /* kIsVolatile= */ false>(
       MemberOffset(offset + sizeof(mirror::Object)));
 }
@@ -43,6 +44,7 @@ static std::conditional_t<(sizeof(T) < sizeof(int32_t)), int32_t, T> ReturnField
 template <int offset, typename unused>
 static mirror::Object* ReturnFieldObjectAt([[maybe_unused]] ArtMethod* method, mirror::Object* obj)
     REQUIRES_SHARED(Locks::mutator_lock_) {
+  obj = QuickRefArg(obj);
   return obj->GetFieldObject<mirror::Object>(MemberOffset(offset + sizeof(mirror::Object)));
 }
 
@@ -67,6 +69,7 @@ static mirror::Object* ReturnStaticFieldObjectAt(ArtMethod* method)
 template <int offset, typename T>
 static void SetFieldAt([[maybe_unused]] ArtMethod* method, mirror::Object* obj, T value)
     REQUIRES_SHARED(Locks::mutator_lock_) {
+  obj = QuickRefArg(obj);
   obj->SetFieldPrimitive<T, /* kIsVolatile= */ false>(
       MemberOffset(offset + sizeof(mirror::Object)), value);
 }
@@ -76,6 +79,8 @@ static void SetFieldObjectAt([[maybe_unused]] ArtMethod* method,
                              mirror::Object* obj,
                              mirror::Object* value)
     REQUIRES_SHARED(Locks::mutator_lock_) {
+  obj = QuickRefArg(obj);
+  value = QuickRefArg(value);
   obj->SetFieldObject</* kTransactionActive */ false>(
       MemberOffset(offset + sizeof(mirror::Object)), value);
 }
@@ -83,6 +88,7 @@ static void SetFieldObjectAt([[maybe_unused]] ArtMethod* method,
 template <int offset, typename T>
 static void ConstructorSetFieldAt([[maybe_unused]] ArtMethod* method, mirror::Object* obj, T value)
     REQUIRES_SHARED(Locks::mutator_lock_) {
+  obj = QuickRefArg(obj);
   obj->SetFieldPrimitive<T, /* kIsVolatile= */ false>(
       MemberOffset(offset + sizeof(mirror::Object)), value);
   QuasiAtomic::ThreadFenceForConstructor();
@@ -93,6 +99,8 @@ static void ConstructorSetFieldObjectAt([[maybe_unused]] ArtMethod* method,
                                         mirror::Object* obj,
                                         mirror::Object* value)
     REQUIRES_SHARED(Locks::mutator_lock_) {
+  obj = QuickRefArg(obj);
+  value = QuickRefArg(value);
   obj->SetFieldObject</* kTransactionActive */ false>(
       MemberOffset(offset + sizeof(mirror::Object)), value);
   QuasiAtomic::ThreadFenceForConstructor();
