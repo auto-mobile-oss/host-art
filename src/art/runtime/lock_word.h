@@ -23,6 +23,7 @@
 #include <android-base/logging.h>
 
 #include "base/bit_utils.h"
+#include "base/casts.h"
 #include "base/macros.h"
 #include "read_barrier.h"
 
@@ -151,6 +152,9 @@ class LockWord {
 
   static LockWord FromForwardingAddress(size_t target) {
     DCHECK_ALIGNED(target, (1 << kStateSize));
+    if (ART_HEAP_WINDOW) {
+      target = static_cast<uint32_t>(target);  // simee: the window offset (see casts.h)
+    }
     return LockWord((target >> kForwardingAddressShift) | kStateForwardingAddressShifted);
   }
 

@@ -43,7 +43,9 @@ inline Monitor* LockWord::FatLockMonitor() const {
 
 inline size_t LockWord::ForwardingAddress() const {
   DCHECK_EQ(GetState(), kForwardingAddress);
-  return value_ << kForwardingAddressShift;
+  // simee: with ART_HEAP_WINDOW the lock word holds the window offset; add the base back.
+  size_t offset = static_cast<uint32_t>(value_ << kForwardingAddressShift);
+  return (ART_HEAP_WINDOW && offset != 0u) ? (offset | HeapWindowBase()) : offset;
 }
 
 inline LockWord::LockWord() : value_(0) {
