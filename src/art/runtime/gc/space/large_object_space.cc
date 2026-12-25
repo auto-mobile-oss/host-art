@@ -466,7 +466,10 @@ size_t FreeListSpace::Free(Thread* self, mirror::Object* obj) {
   DCHECK_ALIGNED_PARAM(allocation_size, ObjectAlignment());
 
   // madvise the pages without lock
-  madvise(obj, allocation_size, MADV_DONTNEED);
+  // simee: the next object here needs zeroed memory: its lock word (a stale mark bit makes the
+  // collector skip and free it while it is in use) and an array's elements. Only Linux's
+  // MADV_DONTNEED zeroes; ZeroAndReleaseMemory() clears the pages itself elsewhere.
+  ZeroAndReleaseMemory(obj, allocation_size);
   if (kIsDebugBuild) {
     // Can't disallow reads since we use them to find next chunks during coalescing.
     CheckedCall(mprotect, __FUNCTION__, obj, allocation_size, PROT_READ);
