@@ -18,6 +18,7 @@
 
 #include "android-base/macros.h"
 #include "android-base/stringprintf.h"
+#include "base/casts.h"
 #include "class_root-inl.h"
 #include "common_dex_operations.h"
 #include "common_throws.h"
@@ -335,7 +336,7 @@ inline void CopyArgumentsFromCallerFrame(const ShadowFrame& caller_frame,
     // If both register locations contains the same value, the register probably holds a reference.
     // Note: As an optimization, non-moving collectors leave a stale reference value
     // in the references array even after the original vreg was overwritten to a non-reference.
-    if (src_value == reinterpret_cast<uintptr_t>(o.Ptr())) {
+    if (src_value == reinterpret_cast32<uint32_t>(o.Ptr())) {
       callee_frame->SetVRegReference(dst_reg, o);
     } else {
       callee_frame->SetVReg(dst_reg, src_value);
