@@ -1,3 +1,4 @@
+// Changed by the simee project, 2026-12-28; the changes are in this repository's history.
 /*
  * Copyright (C) 2014 The Android Open Source Project
  *
@@ -407,8 +408,13 @@ void RegionSpace::ReleaseFreeRegions() {
       uint8_t* begin = regions_[i].Begin();
       DCHECK_ALIGNED_PARAM(begin, gPageSize);
       DCHECK_ALIGNED_PARAM(regions_[i].End(), gPageSize);
+#if defined(__APPLE__)
+      // madvise gives nothing back there.
+      ZeroAndReleaseMemory(begin, regions_[i].End() - begin);
+#else
       bool res = madvise(begin, regions_[i].End() - begin, MADV_DONTNEED);
       CHECK_NE(res, -1) << "madvise failed";
+#endif  // __APPLE__
     }
   }
 }

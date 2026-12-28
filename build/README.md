@@ -70,6 +70,12 @@ macOS arm64 differs from what ART assumes in three more places a wrong answer hi
 
 `smoke/Hello.java` checks all three.
 
+- Memory given back (`ZeroMemory` in `libartbase/base/mem_map.cc`, `RegionSpace::ReleaseFreeRegions`): filling those pages
+  with zeros made them real memory for good, and ART does it at the start to memory it never used: the
+  collector's mark, allocation and live stacks and the region space's two bitmaps, 8 MB each, and every
+  thread's mark stack. New zero pages are mapped over the old ones instead, which returns the memory.
+  `smoke/Idle.java` checks it.
+
 What ART reads from Linux's /proc and libunwindstack has a macOS form:
 thread and process CPU time, the registers and
 native frames of a crash and of a `SIGQUIT` stack dump (the chain of frame pointers, named by
