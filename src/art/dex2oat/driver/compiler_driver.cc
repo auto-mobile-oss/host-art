@@ -501,7 +501,8 @@ static void CompileMethodQuick(
         if (boot_jni_stub == nullptr) {
           compiled_method =
               driver->GetCompiler()->JniCompile(access_flags, method_idx, dex_file, dex_cache);
-          CHECK(compiled_method != nullptr);
+          // simee: with a heap window there is no stub, see OptimizingCompiler::JniCompile.
+          CHECK(compiled_method != nullptr || ART_HEAP_WINDOW);
         }
       }
     } else if ((access_flags & kAccAbstract) != 0) {

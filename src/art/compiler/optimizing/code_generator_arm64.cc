@@ -5076,6 +5076,7 @@ void CodeGeneratorARM64::LoadMethod(MethodLoadKind load_kind, Location temp, HIn
       vixl::aarch64::Label* ldr_label =
           NewAppImageMethodPatch(invoke->GetResolvedMethodReference(), adrp_label);
       EmitLdrOffsetPlaceholder(ldr_label, WRegisterFrom(temp), XRegisterFrom(temp));
+      EmitHeapWindowBase(GetVIXLAssembler(), XRegisterFrom(temp));
       break;
     }
     case MethodLoadKind::kBssEntry: {
@@ -5504,6 +5505,8 @@ void CodeGeneratorARM64::LoadBootImageRelRoEntry(vixl::aarch64::Register reg,
   // Add LDR with its PC-relative boot image .data.img.rel.ro patch.
   vixl::aarch64::Label* ldr_label = NewBootImageRelRoPatch(boot_image_offset, adrp_label);
   EmitLdrOffsetPlaceholder(ldr_label, reg.W(), reg.X());
+  // simee: the entry is an offset in the heap window; an ArtMethod* is used as a plain address.
+  EmitHeapWindowBase(GetVIXLAssembler(), reg);
 }
 
 void CodeGeneratorARM64::LoadBootImageAddress(vixl::aarch64::Register reg,
@@ -5523,6 +5526,7 @@ void CodeGeneratorARM64::LoadBootImageAddress(vixl::aarch64::Register reg,
     DCHECK(!heap->GetBootImageSpaces().empty());
     const uint8_t* address = heap->GetBootImageSpaces()[0]->Begin() + boot_image_reference;
     __ Ldr(reg.W(), DeduplicateBootImageAddressLiteral(reinterpret_cast<uintptr_t>(address)));
+    EmitHeapWindowBase(GetVIXLAssembler(), reg);
   }
 }
 
