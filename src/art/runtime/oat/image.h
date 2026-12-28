@@ -1,3 +1,4 @@
+// Changed by the simee project, 2026-12-28; the changes are in this repository's history.
 /*
  * Copyright (C) 2011 The Android Open Source Project
  *
@@ -19,6 +20,7 @@
 
 #include <string.h>
 
+#include "base/casts.h"
 #include "base/file_utils.h"
 #include "base/iteration_range.h"
 #include "base/macros.h"
@@ -159,7 +161,7 @@ class PACKED(8) ImageHeader {
   }
 
   uint8_t* GetImageBegin() const {
-    return reinterpret_cast<uint8_t*>(image_begin_);
+    return reinterpret_cast32<uint8_t*>(image_begin_);  // simee: in the heap window
   }
 
   size_t GetImageSize() const {
@@ -185,19 +187,19 @@ class PACKED(8) ImageHeader {
   // The location that the oat file was expected to be when the image was created. The actual
   // oat file may be at a different location for application images.
   uint8_t* GetOatFileBegin() const {
-    return reinterpret_cast<uint8_t*>(oat_file_begin_);
+    return reinterpret_cast32<uint8_t*>(oat_file_begin_);  // simee: in the heap window
   }
 
   uint8_t* GetOatDataBegin() const {
-    return reinterpret_cast<uint8_t*>(oat_data_begin_);
+    return reinterpret_cast32<uint8_t*>(oat_data_begin_);  // simee: in the heap window
   }
 
   uint8_t* GetOatDataEnd() const {
-    return reinterpret_cast<uint8_t*>(oat_data_end_);
+    return reinterpret_cast32<uint8_t*>(oat_data_end_);  // simee: in the heap window
   }
 
   uint8_t* GetOatFileEnd() const {
-    return reinterpret_cast<uint8_t*>(oat_file_end_);
+    return reinterpret_cast32<uint8_t*>(oat_file_end_);  // simee: in the heap window
   }
 
   EXPORT PointerSize GetPointerSize() const;

@@ -40,7 +40,7 @@ namespace art {
 
 static inline uint32_t PointerToLowMemUInt32(const void* p) {
   uintptr_t intp = reinterpret_cast<uintptr_t>(p);
-  DCHECK_LE(intp, 0xFFFFFFFFU);
+  DCHECK_LE(intp - (intp != 0u ? HeapWindowBase() : 0u), 0xFFFFFFFFU);  // simee: the heap window
   return intp & 0xFFFFFFFFU;
 }
 

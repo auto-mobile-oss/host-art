@@ -1,3 +1,4 @@
+// Changed by the simee project, 2026-12-28; the changes are in this repository's history.
 /*
  * Copyright (C) 2012 The Android Open Source Project
  *
@@ -20,6 +21,9 @@
 #include <sys/mman.h>  // For the PROT_* and MAP_* constants.
 #include <sys/types.h>
 #include <unistd.h>
+#if defined(__APPLE__)
+#include <libkern/OSCacheControl.h>
+#endif
 
 #include <cstddef>
 #include <memory>
@@ -727,6 +731,34 @@ bool ElfFileImpl<ElfTypes>::Load(bool executable,
           file_location_.c_str());
       return false;
     }
+#if defined(__APPLE__)
+    // macOS runs no code from a file that isn't signed as its own are, but does from memory a process has written and
+    // then made executable, as the JIT's is: read the code instead of mapping it.
+    if ((prot & PROT_EXEC) != 0 && program_header->p_filesz != 0u) {
+      MemMap segment = MemMap::MapAnonymous(file_location_.c_str(),
+                                            p_vaddr,
+                                            program_header->p_memsz,
+                                            PROT_READ | PROT_WRITE,
+                                            /*low_4gb=*/false,
+                                            /*reuse=*/true,  // implies MAP_FIXED
+                                            /*reservation=*/nullptr,
+                                            error_msg);
+      if (!segment.IsValid()) {
+        return false;
+      }
+      if (!file_->PreadFully(segment.Begin(), program_header->p_filesz, start_ + program_header->p_offset)) {
+        *error_msg = StringPrintf("Failed to read ELF file segment %d from %s", i, file_location_.c_str());
+        return false;
+      }
+      sys_icache_invalidate(segment.Begin(), program_header->p_filesz);
+      if (!segment.Protect(prot)) {
+        *error_msg = StringPrintf("Failed to make ELF file segment %d from %s executable", i, file_location_.c_str());
+        return false;
+      }
+      segments_.push_back(std::move(segment));
+      continue;
+    }
+#endif  // __APPLE__
     if (program_header->p_filesz != 0u) {
       MemMap segment = MemMap::MapFileAtAddress(p_vaddr,
                                                 program_header->p_filesz,

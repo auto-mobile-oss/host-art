@@ -1,3 +1,4 @@
+// Changed by the simee project, 2026-12-28; the changes are in this repository's history.
 /*
  * Copyright (C) 2011 The Android Open Source Project
  *
@@ -572,7 +573,8 @@ class ImageWriter final {
   // Return true if `obj` is inside of a boot image space that we're compiling against.
   // (Always false when compiling the boot image.)
   ALWAYS_INLINE bool IsInBootImage(const void* obj) const {
-    return reinterpret_cast<uintptr_t>(obj) - boot_image_begin_ < boot_image_size_;
+    // simee: the begin is an offset into the heap window.
+    return reinterpret_cast<uintptr_t>(obj) - HeapWindowBase() - boot_image_begin_ < boot_image_size_;
   }
 
   template <typename MirrorType>
