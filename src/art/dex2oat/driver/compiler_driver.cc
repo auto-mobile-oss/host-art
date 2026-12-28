@@ -1,3 +1,4 @@
+// Changed by the simee project, 2026-12-28; the changes are in this repository's history.
 /*
  * Copyright (C) 2011 The Android Open Source Project
  *
@@ -16,7 +17,11 @@
 
 #include "compiler_driver.h"
 
+#if defined(__APPLE__)
+#include <malloc/malloc.h>  // For mstats
+#else
 #include <malloc.h>  // For mallinfo
+#endif
 #include <unistd.h>
 
 #include <string_view>
@@ -2971,9 +2976,15 @@ std::string CompilerDriver::GetMemoryUsageString(bool extended) const {
   const size_t java_alloc = heap->GetBytesAllocated();
   oss << "arena alloc=" << PrettySize(max_arena_alloc_) << " (" << max_arena_alloc_ << "B)";
   oss << " java alloc=" << PrettySize(java_alloc) << " (" << java_alloc << "B)";
+#if defined(__APPLE__)
+  const struct mstats info = mstats();
+  const size_t allocated_space = info.bytes_used;
+  const size_t free_space = info.bytes_free;
+#else
   const struct mallinfo info = mallinfo();
   const size_t allocated_space = static_cast<size_t>(info.uordblks);
   const size_t free_space = static_cast<size_t>(info.fordblks);
+#endif
   oss << " native alloc=" << PrettySize(allocated_space) << " (" << allocated_space << "B)"
       << " free=" << PrettySize(free_space) << " (" << free_space << "B)";
   compiled_method_storage_.DumpMemoryUsage(oss, extended);

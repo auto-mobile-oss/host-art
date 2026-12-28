@@ -472,13 +472,13 @@ class Gen:
             objs = outputs.get(n, [])
             if k == "stub":
                 continue
-            if k in ("static", "both"):
+            if k in ("static", "both") and objs:  # one that only names others has nothing to archive
                 lines.append(f"build {archive(n)}: ar {' '.join(q(o) for o in objs)}")
             if k in ("shared", "both", "binary"):
                 w, s, sh = link_inputs(n)
-                statics = [d for d in static_closure(n, set()) if d not in w and d in outputs]
+                statics = [d for d in static_closure(n, set()) if d not in w and outputs.get(d)]
                 shareds = [d for d in shared_closure(n, set()) if d in outputs and self.kind.get(d) in ("shared", "both")]
-                ws = [archive(d) for d in w if d in outputs]
+                ws = [archive(d) for d in w if outputs.get(d)]
                 libs = ""
                 if ws:
                     tmpl = self.ov["whole_archive"][self.host.os]
@@ -491,7 +491,7 @@ class Gen:
                 libs += " ".join(sofile(d) for d in shareds)
                 ldflags = " ".join(self.ov["global"]["ldflags"] + self.ov["global"].get(self.host.os, {}).get("ldflags", []))
                 ldflags += " " + " ".join(self.per_os(self.ov.get("extra_ldflags", {}).get(n, [])) + sorted(set(system_flags(n, set()))))
-                implicit = " ".join([archive(d) for d in w + statics if d in outputs] + [sofile(d) for d in shareds])
+                implicit = " ".join([archive(d) for d in w + statics if outputs.get(d)] + [sofile(d) for d in shareds])
                 out = sofile(n) if k != "binary" else f"bin/{n}"
                 rule = "so" if k != "binary" else "bin"
                 if rule == "so":
