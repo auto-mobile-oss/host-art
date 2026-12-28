@@ -72,6 +72,23 @@
 #ifndef UFFDIO_ZEROPAGE_MODE_MMAP_TRYLOCK
 #define UFFDIO_ZEROPAGE_MODE_MMAP_TRYLOCK (static_cast<uint64_t>(1) << 63)
 #endif
+// UFFDIO_MOVE is in the kernel's headers from Linux 6.8; Ubuntu 22.04's are 5.15. The kernel's
+// definitions, so that the runtime builds there and uses the call when the kernel it runs on has it.
+#ifndef UFFD_FEATURE_MOVE
+#define UFFD_FEATURE_MOVE (1 << 15)
+#endif
+#ifndef UFFDIO_MOVE
+#define UFFDIO_MOVE_MODE_DONTWAKE (static_cast<uint64_t>(1) << 0)
+#define UFFDIO_MOVE_MODE_ALLOW_SRC_HOLES (static_cast<uint64_t>(1) << 1)
+struct uffdio_move {
+  uint64_t dst;
+  uint64_t src;
+  uint64_t len;
+  uint64_t mode;
+  int64_t move;
+};
+#define UFFDIO_MOVE _IOWR(UFFDIO, 0x05, struct uffdio_move)
+#endif
 #ifdef ART_TARGET_ANDROID
 namespace {
 

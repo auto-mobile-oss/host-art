@@ -1,3 +1,4 @@
+// Changed by the simee project, 2026-12-28; the changes are in this repository's history.
 /*
  * Copyright (C) 2017 The Android Open Source Project
  *
@@ -15,6 +16,11 @@
  */
 
 #include <elf.h>
+
+// glibc's <elf.h> has it from 2.36; Ubuntu 22.04's (2.35) doesn't. The ELF gABI's number.
+#ifndef ELFCOMPRESS_ZSTD
+#define ELFCOMPRESS_ZSTD 2
+#endif
 #include <stdint.h>
 
 #include <memory>
