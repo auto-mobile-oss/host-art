@@ -1,3 +1,4 @@
+// Changed by the simee project, 2026-12-28; the changes are in this repository's history.
 /*
  * Copyright (C) 2016 The Android Open Source Project
  *
@@ -41,7 +42,7 @@ inline ObjPtr<mirror::ObjectArray<mirror::Object>> ImageHeader::GetImageRoots() 
   // rather than image_roots_ because it won't move (asserted below)
   // and it's a const member.
   mirror::ObjectArray<mirror::Object>* image_roots =
-      reinterpret_cast<mirror::ObjectArray<mirror::Object>*>(image_roots_);
+      reinterpret_cast32<mirror::ObjectArray<mirror::Object>*>(image_roots_);  // simee: in the heap window
   mirror::ObjectArray<mirror::Object>* result =
       ReadBarrier::BarrierForRoot<mirror::ObjectArray<mirror::Object>, kReadBarrierOption>(
           &image_roots);

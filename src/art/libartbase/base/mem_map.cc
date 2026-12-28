@@ -338,6 +338,15 @@ void MemMap::SetDebugName(void* map_ptr, const char* name, size_t size) {
 #endif
 }
 
+#ifdef __LP64__
+// simee: a low-4GB address asked for (a preferred heap start, the sentinel page, a boot image) means that offset in
+// the heap window. Changed before the request, so that the result is compared with the address really asked for.
+static uint8_t* InHeapWindow(uint8_t* addr, bool low_4gb) {
+  bool low = ART_HEAP_WINDOW && low_4gb && addr != nullptr && (reinterpret_cast<uintptr_t>(addr) >> 32) == 0;
+  return low ? addr + HeapWindowBase() : addr;
+}
+#endif
+
 MemMap MemMap::MapAnonymous(const char* name,
                             uint8_t* addr,
                             size_t byte_count,
@@ -347,7 +356,9 @@ MemMap MemMap::MapAnonymous(const char* name,
                             /*inout*/MemMap* reservation,
                             /*out*/std::string* error_msg,
                             bool use_debug_name) {
-#ifndef __LP64__
+#ifdef __LP64__
+  addr = InHeapWindow(addr, low_4gb);
+#else
   UNUSED(low_4gb);
 #endif
   if (byte_count == 0) {
@@ -565,6 +576,9 @@ MemMap MemMap::MapFileAtAddress(uint8_t* expected_ptr,
                                 /*out*/std::string* error_msg) {
   CHECK_NE(0, prot);
   CHECK_NE(0, flags & (MAP_SHARED | MAP_PRIVATE));
+#ifdef __LP64__
+  expected_ptr = InHeapWindow(expected_ptr, low_4gb);
+#endif
 
   // Note that we do not allow MAP_FIXED unless reuse == true or we have an existing
   // reservation, i.e we expect this mapping to be contained within an existing map.

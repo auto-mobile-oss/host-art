@@ -1,3 +1,4 @@
+// Changed by the simee project, 2026-12-28; the changes are in this repository's history.
 /*
  * Copyright (C) 2011 The Android Open Source Project
  *
@@ -177,7 +178,8 @@ const char* ImageHeader::GetMagic() const {
 
 ArtMethod* ImageHeader::GetImageMethod(ImageMethod index) const {
   CHECK_LT(static_cast<size_t>(index), kImageMethodsCount);
-  return reinterpret_cast<ArtMethod*>(image_methods_[index]);
+  // simee: written as 32 bits, an offset into the heap window.
+  return reinterpret_cast32<ArtMethod*>(static_cast<uint32_t>(image_methods_[index]));
 }
 
 std::ostream& operator<<(std::ostream& os, const ImageSection& section) {
