@@ -33,7 +33,7 @@
 #include <unwindstack/UcontextRiscv64.h>
 #include <unwindstack/UserRiscv64.h>
 
-// glibc's <elf.h> has it from 2.39; Ubuntu 22.04's (2.35) doesn't. The kernel's number.
+// glibc 2.39's <elf.h> has it (NT_RISCV_VECTOR 0x901); Ubuntu 22.04's (2.35) doesn't.
 #ifndef NT_RISCV_VECTOR
 #define NT_RISCV_VECTOR 0x901
 #endif

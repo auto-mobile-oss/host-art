@@ -17,7 +17,7 @@
 
 #include <elf.h>
 
-// glibc's <elf.h> has it from 2.36; Ubuntu 22.04's (2.35) doesn't. The ELF gABI's number.
+// glibc 2.39's <elf.h> has it (ELFCOMPRESS_ZSTD 2); Ubuntu 22.04's (2.35) doesn't.
 #ifndef ELFCOMPRESS_ZSTD
 #define ELFCOMPRESS_ZSTD 2
 #endif
