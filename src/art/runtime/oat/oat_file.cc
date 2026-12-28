@@ -107,7 +107,12 @@ using android::base::StringAppendV;
 using android::base::StringPrintf;
 
 // Whether OatFile::Open will try dlopen. Fallback is our own ELF loader.
+#if defined(__APPLE__)
+// An ELF file is nothing macOS's linker opens: ElfOatFile loads it.
+static constexpr bool kUseDlopen = false;
+#else
 static constexpr bool kUseDlopen = true;
+#endif
 
 // Whether OatFile::Open will try dlopen on the host. On the host we're not linking against
 // bionic, so cannot take advantage of the support for changed semantics (loading the same soname
@@ -1311,9 +1316,8 @@ std::unordered_set<void*> DlOpenOatFile::host_dlopen_handles_;
 
 void DlOpenOatFile::PreLoad() {
 #ifdef __APPLE__
+  // Nothing to count: Load fails next (kUseDlopen).
   UNUSED(shared_objects_before_);
-  LOG(FATAL) << "Should not reach here.";
-  UNREACHABLE();
 #else
   // Count the entries in dl_iterate_phdr we get at this point in time.
   struct dl_iterate_context {
