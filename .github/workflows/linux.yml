@@ -1,0 +1,83 @@
+name: linux
+
+# Builds the runtime for Linux x86_64 from a source archive of the commit, checks it, packs it twice
+# (the two archives must be the same file) and keeps the archive as a workflow artifact. It never
+# publishes: a release is made by hand, by the owner. It runs on Ubuntu 22.04 on purpose: the
+# archive links against the glibc of the machine that built it, and this is the oldest one a runner
+# has (2.35), so it starts on Ubuntu 22.04 and later. A pull request runs it only when a file the
+# build reads changes.
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/linux.yml"
+      - "build/**"
+      - "natives/**"
+      - "src/**"
+  workflow_dispatch:
+
+concurrency:
+  group: linux-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  linux-x86_64:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 120
+    env:
+      RELEASE: art-0.0.0_r0-0
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Take a source archive, as someone who downloads the source does
+        run: |
+          mkdir "$RUNNER_TEMP/source"
+          git archive --format=tar HEAD | tar -x -C "$RUNNER_TEMP/source"
+          rm -rf "${GITHUB_WORKSPACE:?}"/src
+      # Ubuntu 22.04 has no clang 19; apt.llvm.org's is the one build/README.md names. Its key is
+      # fetched over https and the repository is used for these packages only.
+      - name: Tools
+        run: |
+          sudo install -d -m 0755 /etc/apt/keyrings
+          curl -fsSL https://apt.llvm.org/llvm-snapshot.gpg.key | sudo gpg --dearmor -o /etc/apt/keyrings/llvm.gpg
+          echo "deb [signed-by=/etc/apt/keyrings/llvm.gpg] https://apt.llvm.org/jammy/ llvm-toolchain-jammy-19 main" | sudo tee /etc/apt/sources.list.d/llvm19.list
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends clang-19 lld-19 libc++-19-dev libc++abi-19-dev libunwind-19-dev \
+            ninja-build libcap-dev openjdk-21-jdk-headless
+      - name: Build
+        run: |
+          export JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64 PATH=/usr/lib/jvm/java-21-openjdk-amd64/bin:$PATH
+          "$RUNNER_TEMP/source/build/build.sh" "$RUNNER_TEMP/art"
+      - name: Check it
+        run: |
+          export JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64 PATH=/usr/lib/jvm/java-21-openjdk-amd64/bin:$PATH
+          "$RUNNER_TEMP/source/build/smoke/smoke.sh" "$RUNNER_TEMP/art"
+      - name: Pack, twice
+        run: |
+          export JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64 PATH=/usr/lib/jvm/java-21-openjdk-amd64/bin:$PATH
+          "$RUNNER_TEMP/source/build/package.sh" "$RUNNER_TEMP/art" "$RELEASE" "$RUNNER_TEMP/dist" | tee "$RUNNER_TEMP/pin"
+          "$RUNNER_TEMP/source/build/package.sh" "$RUNNER_TEMP/art" "$RELEASE" "$RUNNER_TEMP/dist2" | cmp - "$RUNNER_TEMP/pin"
+          { echo '### Pin'; echo '```'; cat "$RUNNER_TEMP/pin"; echo '```'; } >>"$GITHUB_STEP_SUMMARY"
+      - name: What the archive needs of the system
+        run: |
+          mkdir "$RUNNER_TEMP/try"
+          tar -xzf "$RUNNER_TEMP"/dist/*.tar.gz -C "$RUNNER_TEMP/try"
+          cd "$RUNNER_TEMP/try/$RELEASE"
+          glibc=$(readelf --dyn-syms -W bin/dalvikvm64 lib/*.so | grep -o 'GLIBC_[0-9.]*' | sort -Vu | tail -1)
+          needed=$(readelf -d bin/dalvikvm64 lib/*.so | sed -n 's/.*(NEEDED).*\[\(.*\)\]/\1/p' | sort -u | grep -vxF -f <(ls lib) || true)
+          { echo '### System needs'; echo "highest $glibc"; echo '```'; echo "$needed"; echo '```'; } >>"$GITHUB_STEP_SUMMARY"
+          [[ $(printf '%s\nGLIBC_2.35\n' "$glibc" | sort -V | tail -1) == GLIBC_2.35 ]] || { echo "needs $glibc, more than Ubuntu 22.04 has"; exit 1; }
+          [[ $(grep -vx -e 'libc.so.6' -e 'libm.so.6' -e 'libgcc_s.so.1' -e 'ld-linux-x86-64.so.2' <<<"$needed") == "" ]] || { echo "needs more than libc, libm and libgcc_s: $needed"; exit 1; }
+      - name: The packed one runs
+        run: |
+          export JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64 PATH=/usr/lib/jvm/java-21-openjdk-amd64/bin:$PATH
+          rm -rf "$RUNNER_TEMP/art/out"
+          "$RUNNER_TEMP/source/build/smoke/smoke.sh" "$RUNNER_TEMP/art" "$RUNNER_TEMP/try/$RELEASE"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ env.RELEASE }}-linux-x86_64
+          path: ${{ runner.temp }}/dist/
+          retention-days: 14

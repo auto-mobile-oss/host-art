@@ -109,6 +109,15 @@ expects newer framework fields) and fonts, 51,049 of 51,466 framework classes in
 of its 20 API calls work (Log, Parcel, Matrix, Path, Bitmap, Canvas, Paint text; SQLite
 doesn't yet), which R8's host ART 15 couldn't run.
 
+Linux x86_64 (2026-12-28, Ubuntu 22.04, clang 19 from apt.llvm.org, libc++): `smoke/smoke.sh` passes, on the
+build and on the unpacked archive. Build on 22.04: the archive needs the glibc of the machine that
+built it. The archive then needs glibc 2.35 at most, and of the system only libc, libm and libgcc_s:
+libc++, libc++abi, libunwind and libcap are linked in (`-static-libstdc++` in `overrides.json`, which for
+clang with libc++ means libc++; `-l:libcap.a`). A clean build takes about 20 minutes on 4 cores. The archive is 28.6 MB, 69 MB
+unpacked, and the same files pack to the same archive. Like the Mac's, layoutlib 16.0.1's Linux library lacks
+the natives of `Binder`, `MessageQueue`, `Parcel`, `PerfettoTrace$Category`, `PerfettoTrackEventExtra`,
+`Process` and `Trace`: `natives/` supplies them, as `lib/libsimee_natives.so`.
+
 On macOS arm64 (2026-12-24, layoutlib-runtime 16.0.1's mac-arm library, the API 36 image):
 `smoke/smoke.sh` passes, 51,188 of 51,467 framework classes initialize and all 26 of
 framework-smoke.sh's calls work, `Bitmap.getPixels`, SQLite, text, a Bundle through a Parcel and a

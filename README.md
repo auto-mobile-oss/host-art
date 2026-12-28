@@ -10,7 +10,7 @@ The simee project builds this from Android's published sources. It is not an off
 | --- | --- |
 | `src/` | 31 repositories of the Android Open Source Project at `android-16.0.0_r4`, in Android's own directory layout, with the changes below |
 | `build/` | The build, packaging and test scripts. They replace Android's build system (Soong). See [build/README.md](build/README.md). |
-| `natives/` | Native methods of a few framework classes that the macOS build of layoutlib leaves out |
+| `natives/` | Native methods of a few framework classes that the macOS and Linux builds of layoutlib leave out |
 
 ## What was changed
 
@@ -22,13 +22,13 @@ simee's changes follow as separate commits, and each changed file says so in its
 git log --oneline -- src
 ```
 
-Most of them make ART run on macOS arm64, where Android no longer builds it.
+Most of them make ART run on macOS arm64, where Android no longer builds it; a few let it build with the glibc and kernel headers of Ubuntu 22.04.
 
 ## Releases
 
 A release is built from its tag by [`release.yml`](.github/workflows/release.yml), from a source archive of that tag. The tag's source is the complete source of the files in the release. A published release is never replaced.
 
-Releases are for Apple silicon Macs. The scripts also build on Linux.
+Releases are for Apple silicon Macs. The scripts also build on Linux x86_64: [`linux.yml`](.github/workflows/linux.yml) builds, checks and packs the archive on Ubuntu 22.04 and keeps it as a workflow artifact; it publishes nothing.
 
 ## Build it
 
