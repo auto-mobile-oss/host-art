@@ -37,16 +37,33 @@ jobs:
           mkdir "$RUNNER_TEMP/source"
           git archive --format=tar HEAD | tar -x -C "$RUNNER_TEMP/source"
           rm -rf "${GITHUB_WORKSPACE:?}"/src
-      # Ubuntu 22.04 has no clang 19; apt.llvm.org's is the one build/README.md names. Its key is
-      # fetched over https and the repository is used for these packages only.
+      # Ubuntu 22.04 has no clang 19; apt.llvm.org's is the one build/README.md names. Its signing key
+      # is trusted only if it is the one with this fingerprint (Sylvestre Ledru, Debian LLVM packages,
+      # as apt.llvm.org's installation page lists it); another key fails the job. The repository is used
+      # for the LLVM packages only, and the versions that built the archive are in the job summary.
       - name: Tools
+        env:
+          LLVM_KEY_FINGERPRINT: 6084F3CF814B57C1CF12EFD515CF4D18AF4F7421
         run: |
+          curl -fsSL -o "$RUNNER_TEMP/llvm.key" https://apt.llvm.org/llvm-snapshot.gpg.key
+          [[ $(gpg --show-keys --with-colons "$RUNNER_TEMP/llvm.key" | awk -F: '$1 == "pub" { n++ } $1 == "fpr" && !f { f = $10 } END { print n, f }') == "1 $LLVM_KEY_FINGERPRINT" ]] || {
+            echo "apt.llvm.org's key is not the one with fingerprint $LLVM_KEY_FINGERPRINT"
+            exit 1
+          }
           sudo install -d -m 0755 /etc/apt/keyrings
-          curl -fsSL https://apt.llvm.org/llvm-snapshot.gpg.key | sudo gpg --dearmor -o /etc/apt/keyrings/llvm.gpg
+          sudo gpg --dearmor -o /etc/apt/keyrings/llvm.gpg <"$RUNNER_TEMP/llvm.key"
           echo "deb [signed-by=/etc/apt/keyrings/llvm.gpg] https://apt.llvm.org/jammy/ llvm-toolchain-jammy-19 main" | sudo tee /etc/apt/sources.list.d/llvm19.list
           sudo apt-get update -qq
           sudo apt-get install -y -qq --no-install-recommends clang-19 lld-19 libc++-19-dev libc++abi-19-dev libunwind-19-dev \
             ninja-build libcap-dev openjdk-21-jdk-headless
+          {
+            echo '### Built with'
+            echo '```'
+            clang++-19 --version | head -1
+            dpkg-query -W -f='${Package} ${Version}\n' clang-19 lld-19 libc++-19-dev libc++abi-19-dev libunwind-19-dev libcap-dev ninja-build openjdk-21-jdk-headless
+            echo "kernel $(uname -r)"
+            echo '```'
+          } >>"$GITHUB_STEP_SUMMARY"
       - name: Build
         run: |
           export JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64 PATH=/usr/lib/jvm/java-21-openjdk-amd64/bin:$PATH
@@ -71,11 +88,27 @@ jobs:
           { echo '### System needs'; echo "highest $glibc"; echo '```'; echo "$needed"; echo '```'; } >>"$GITHUB_STEP_SUMMARY"
           [[ $(printf '%s\nGLIBC_2.35\n' "$glibc" | sort -V | tail -1) == GLIBC_2.35 ]] || { echo "needs $glibc, more than Ubuntu 22.04 has"; exit 1; }
           [[ $(grep -vx -e 'libc.so.6' -e 'libm.so.6' -e 'libgcc_s.so.1' -e 'ld-linux-x86-64.so.2' <<<"$needed") == "" ]] || { echo "needs more than libc, libm and libgcc_s: $needed"; exit 1; }
+      - name: The archive carries the licenses of what is linked into it
+        run: |
+          cd "$RUNNER_TEMP/try/$RELEASE/LICENSES"
+          for f in LLVM.libc++-19-dev.copyright LLVM.libc++abi-19-dev.copyright LLVM.libunwind-19-dev.copyright LLVM.Apache-2.0.txt libcap.copyright; do
+            [[ -s $f ]] || { echo "LICENSES/$f is missing or empty"; exit 1; }
+          done
+          grep -q 'LLVM Exceptions to the Apache 2.0 License' LLVM.libc++-19-dev.copyright || { echo "no LLVM exceptions in the LLVM license text"; exit 1; }
+          grep -q 'Redistribution and use in source and binary forms of libcap' libcap.copyright || { echo "no libcap license text"; exit 1; }
+          for what in 'libc++ (LLVM), package libc++-19-dev' 'libc++abi (LLVM), package libc++abi-19-dev' 'libunwind (LLVM), package libunwind-19-dev' 'libcap, package libcap-dev'; do
+            grep -F "  $what " README.txt | grep -q '[0-9]$' || { echo "README.txt doesn't name $what and its version"; exit 1; }
+          done
+          [[ $(grep -c '^  source: https://' README.txt) == 4 ]] || { echo "README.txt doesn't name the source of each of the four"; exit 1; }
+          grep -q 'but for the four' README.txt || { echo "README.txt still says the tag is the complete source"; exit 1; }
       - name: The packed one runs
         run: |
           export JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64 PATH=/usr/lib/jvm/java-21-openjdk-amd64/bin:$PATH
           rm -rf "$RUNNER_TEMP/art/out"
           "$RUNNER_TEMP/source/build/smoke/smoke.sh" "$RUNNER_TEMP/art" "$RUNNER_TEMP/try/$RELEASE"
+          # The collector compacts: which one, and whether this kernel's UFFDIO_MOVE was used (from Linux 6.8 it must be).
+          "$RUNNER_TEMP/source/build/smoke/gc-linux.sh" "$RUNNER_TEMP/art" "$RUNNER_TEMP/try/$RELEASE" | tee "$RUNNER_TEMP/gc"
+          { echo '### Garbage collection'; echo '```'; cat "$RUNNER_TEMP/gc"; echo '```'; } >>"$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ${{ env.RELEASE }}-linux-x86_64

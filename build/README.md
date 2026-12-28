@@ -113,7 +113,10 @@ Linux x86_64 (2026-12-28, Ubuntu 22.04, clang 19 from apt.llvm.org, libc++): `sm
 build and on the unpacked archive. Build on 22.04: the archive needs the glibc of the machine that
 built it. The archive then needs glibc 2.35 at most, and of the system only libc, libm and libgcc_s:
 libc++, libc++abi, libunwind and libcap are linked in (`-static-libstdc++` in `overrides.json`, which for
-clang with libc++ means libc++; `-l:libcap.a`). A clean build takes about 20 minutes on 4 cores. The archive is 28.6 MB, 69 MB
+clang with libc++ means libc++; `-l:libcap.a`), so `package.sh` puts their license texts, taken from the
+installed packages, into `LICENSES/` and names their versions and sources in `LICENSES/README.txt`; it fails without them.
+`smoke/gc-linux.sh <dir> [runtime]` makes the collector compact and says which collector ran and whether
+this kernel's `UFFDIO_MOVE` was used (it must be from Linux 6.8). A clean build takes about 20 minutes on 4 cores. The archive is 28.6 MB, 69 MB
 unpacked, and the same files pack to the same archive. Like the Mac's, layoutlib 16.0.1's Linux library lacks
 the natives of `Binder`, `MessageQueue`, `Parcel`, `PerfettoTrace$Category`, `PerfettoTrackEventExtra`,
 `Process` and `Trace`: `natives/` supplies them, as `lib/libsimee_natives.so`.

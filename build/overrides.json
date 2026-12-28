@@ -61,7 +61,7 @@
       "cflags": [],
       "ldflags": [
         "-fuse-ld=lld",
-   "-static-libstdc++",
+        "-static-libstdc++",
         "-Wl,-rpath,'$$ORIGIN'",
         "-Wl,-rpath,'$$ORIGIN/../lib'",
         "-lpthread",
