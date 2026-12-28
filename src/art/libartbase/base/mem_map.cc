@@ -1,4 +1,4 @@
-// Changed by the simee project, 2026-12-19 to 2026-12-25; the changes are in this repository's history.
+// Changed by the simee project, 2026-12-19 to 2026-12-28; the changes are in this repository's history.
 /*
  * Copyright (C) 2008 The Android Open Source Project
  *
@@ -1338,6 +1338,17 @@ static inline void ClearMemory(uint8_t* page_begin, size_t size, bool resident, 
 }
 #endif  // __linux__
 
+#if defined(__APPLE__)
+// macOS's madvise(MADV_DONTNEED) neither zeroes private memory nor gives it back, and writing zeros makes memory of
+// pages nothing has touched. New pages mapped over the old ones do both: they read as zero, and are there once written.
+static void ReplaceWithZeroPages(uint8_t* page_begin, uint8_t* page_end) {
+  size_t size = page_end - page_begin;
+  void* mapped =
+      mmap(page_begin, size, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED, -1, 0);
+  if (mapped != page_begin) PLOG(FATAL) << "couldn't map " << size << " bytes of zero pages";
+}
+#endif  // __APPLE__
+
 void ZeroMemory(void* address, size_t length, bool release_eagerly) {
   if (length == 0) {
     return;
@@ -1346,6 +1357,14 @@ void ZeroMemory(void* address, size_t length, bool release_eagerly) {
   uint8_t* const mem_end = mem_begin + length;
   uint8_t* const page_begin = AlignUp(mem_begin, MemMap::GetPageSize());
   uint8_t* const page_end = AlignDown(mem_end, MemMap::GetPageSize());
+#if defined(__APPLE__)
+  if (release_eagerly && page_begin < page_end) {
+    RawClearMemory(mem_begin, page_begin);
+    ReplaceWithZeroPages(page_begin, page_end);
+    RawClearMemory(page_end, mem_end);
+    return;
+  }
+#endif  // __APPLE__
   if (!kMadviseZeroes || page_begin >= page_end) {
     // No possible area to madvise.
     RawClearMemory(mem_begin, mem_end);

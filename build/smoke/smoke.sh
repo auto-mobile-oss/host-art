@@ -12,7 +12,7 @@ dir=$(cd "${1:?usage: smoke.sh <work dir> [runtime]}" && pwd)
 art=$(cd "${2:-$dir/out}" && pwd)
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
-javac --release 17 -nowarn -d "$tmp" "$here/Hello.java" "$here/Hot.java"
+javac --release 17 -nowarn -d "$tmp" "$here/Hello.java" "$here/Hot.java" "$here/Idle.java"
 java -cp "$dir/r8-9.6.3.jar" com.android.tools.r8.D8 --min-api 36 --output "$tmp" "$tmp"/*.class
 got=$("$here/../run.sh" "$art" -cp "$tmp/classes.dex" Hello 2>"$tmp/err") || {
   cat "$tmp/err" >&2
@@ -69,4 +69,25 @@ if [[ $(uname -s) == Darwin ]]; then
     exit 1
   }
   echo "stack dump ok"
+
+  # Memory the collector gave back is the system's again: 160 MB filled and dropped twice leave little behind (21 MB
+  # on 2026-12-28; 271 MB when it was only filled with zeros, as macOS's own madvise makes ART do).
+  "$here/../run.sh" "$art" -cp "$tmp/classes.dex" Idle >"$tmp/idle" 2>"$tmp/err" &
+  pid=$!
+  for _ in $(seq 120); do
+    if grep -q '^idle$' "$tmp/idle" || ! kill -0 "$pid" 2>/dev/null; then break; fi
+    sleep 0.5
+  done
+  left=$(footprint "$pid" 2>/dev/null | sed -n 's/.*Footprint: \([0-9]*\) \([KMG]\)B.*/\1\2/p' | head -1)
+  kill -9 "$pid" 2>/dev/null || true
+  wait "$pid" 2>/dev/null || true
+  if ! grep -q '^idle$' "$tmp/idle"; then
+    tail -50 "$tmp/err" >&2
+    exit 1
+  fi
+  if [[ ! $left =~ ^[0-9]+M$ ]] || ((${left%M} > 60)); then
+    echo "smoke.sh: an idle process that dropped what it had still takes '$left'" >&2
+    exit 1
+  fi
+  echo "memory given back ok (${left}B)"
 fi
