@@ -61,6 +61,7 @@
       "cflags": [],
       "ldflags": [
         "-fuse-ld=lld",
+   "-static-libstdc++",
         "-Wl,-rpath,'$$ORIGIN'",
         "-Wl,-rpath,'$$ORIGIN/../lib'",
         "-lpthread",
@@ -134,7 +135,7 @@
   "system_libs": {
     "libcap": {
       "linux_glibc": [
-        "-lcap"
+        "-l:libcap.a"
       ]
     }
   },

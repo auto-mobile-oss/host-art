@@ -43,9 +43,9 @@ java_home=$(java -XshowSettings:properties -version 2>&1 | sed -n 's/^ *java\.ho
 natives=(-std=c++17 -O2 -Wno-write-strings -shared -fPIC "-ffile-prefix-map=$here/../natives/=" -I"$java_home/include")
 case $host in
   macos-*) natives+=(-I"$java_home/include/darwin" -install_name @rpath/libsimee_natives.dylib -o "$top/lib/libsimee_natives.dylib") ;;
-  *) natives+=(-I"$java_home/include/linux" -o "$top/lib/libsimee_natives.so") ;;
+  *) natives+=(-stdlib=libc++ -static-libstdc++ -I"$java_home/include/linux" -o "$top/lib/libsimee_natives.so") ;;
 esac
-"${CXX:-c++}" "${natives[@]}" "$here/../natives/natives.cpp"
+"${CXX:-$([[ $host == macos-* ]] && echo c++ || echo clang++-19)}" "${natives[@]}" "$here/../natives/natives.cpp"
 find "$top/bin" "$top/lib" -type f | while read -r f; do
   # Local symbols go; the exported ones stay, for the frames of a stack dump. On macOS strip signs
   # the file again (ad hoc), which an arm64 Mac needs to load it.
@@ -85,7 +85,7 @@ cp "$here/../LICENSES/Apache-2.0.txt" "$top/LICENSES/simee.Apache-2.0.txt"
   grep -v '^\(#\|base \|$\)' "$here/sources.txt"
 } >"$top/LICENSES/README.txt"
 
-if grep -rlF -e "$dir" -e "${here%/build}/" -e "$HOME" "$top"; then
+if grep -rlF -e "$dir" -e "${here%/build}/" -e "${HOME%/}/" "$top"; then
   echo "package.sh: the files above name this machine's directories" >&2
   exit 1
 fi
