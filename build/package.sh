@@ -43,9 +43,9 @@ java_home=$(java -XshowSettings:properties -version 2>&1 | sed -n 's/^ *java\.ho
 natives=(-std=c++17 -O2 -Wno-write-strings -shared -fPIC "-ffile-prefix-map=$here/../natives/=" -I"$java_home/include")
 case $host in
   macos-*) natives+=(-I"$java_home/include/darwin" -install_name @rpath/libsimee_natives.dylib -o "$top/lib/libsimee_natives.dylib") ;;
-  *) natives+=(-I"$java_home/include/linux" -o "$top/lib/libsimee_natives.so") ;;
+  *) natives+=(-stdlib=libc++ -static-libstdc++ -I"$java_home/include/linux" -o "$top/lib/libsimee_natives.so") ;;
 esac
-"${CXX:-c++}" "${natives[@]}" "$here/../natives/natives.cpp"
+"${CXX:-$([[ $host == macos-* ]] && echo c++ || echo clang++-19)}" "${natives[@]}" "$here/../natives/natives.cpp"
 find "$top/bin" "$top/lib" -type f | while read -r f; do
   # Local symbols go; the exported ones stay, for the frames of a stack dump. On macOS strip signs
   # the file again (ad hoc), which an arm64 Mac needs to load it.
@@ -68,10 +68,48 @@ done <"$tmp/repos"
 # The one file of build/ that isn't the simee project's: its license is the comment it starts with.
 sed '/^ \*\/$/q' "$here/shims/darwin/elf.h" >"$top/LICENSES/musl.elf.h.txt"
 cp "$here/../LICENSES/Apache-2.0.txt" "$top/LICENSES/simee.Apache-2.0.txt"
+linked=()
+if [[ $host == linux-* ]]; then
+  # build.sh links these statically (overrides.json), so their license texts go with the files. They are
+  # the installed packages' own: the LLVM ones are Apache 2.0 with LLVM's exceptions and the part under
+  # the University of Illinois's license, libcap's is the BSD 3-clause one it is offered under or the GPL 2.
+  # A missing text or package fails the packaging.
+  llvm=$(dpkg-query -W -f='${Version}' libc++-19-dev 2>/dev/null | sed 's/^[0-9]*://; s/~.*//') || llvm=
+  libcap=$(dpkg-query -W -f='${Version}' libcap-dev 2>/dev/null | sed 's/^[0-9]*://; s/-.*//') || libcap=
+  [[ -n $llvm && -n $libcap ]] || {
+    echo "package.sh: libc++-19-dev and libcap-dev, which are linked in, aren't installed here" >&2
+    exit 1
+  }
+  linked=(
+    "libc++-19-dev|libc++ (LLVM)|LLVM.libc++-19-dev.copyright|https://github.com/llvm/llvm-project/tree/llvmorg-$llvm/libcxx"
+    "libc++abi-19-dev|libc++abi (LLVM)|LLVM.libc++abi-19-dev.copyright|https://github.com/llvm/llvm-project/tree/llvmorg-$llvm/libcxxabi"
+    "libunwind-19-dev|libunwind (LLVM)|LLVM.libunwind-19-dev.copyright|https://github.com/llvm/llvm-project/tree/llvmorg-$llvm/libunwind"
+    "libcap-dev|libcap|libcap.copyright|https://www.kernel.org/pub/linux/libs/security/linux-privs/libcap2/libcap-$libcap.tar.xz"
+  )
+  for lib in "${linked[@]}"; do
+    IFS='|' read -r pkg _ text _ <<<"$lib"
+    [[ -s /usr/share/doc/$pkg/copyright ]] || {
+      echo "package.sh: /usr/share/doc/$pkg/copyright, the license text of a library linked in, is missing" >&2
+      exit 1
+    }
+    cp "/usr/share/doc/$pkg/copyright" "$top/LICENSES/$text"
+  done
+  [[ -s /usr/share/common-licenses/Apache-2.0 ]] || {
+    echo "package.sh: /usr/share/common-licenses/Apache-2.0, which LLVM's license refers to, is missing" >&2
+    exit 1
+  }
+  cp /usr/share/common-licenses/Apache-2.0 "$top/LICENSES/LLVM.Apache-2.0.txt"
+fi
 {
   echo "Android's runtime (ART) and core libraries for this host, built by the simee project from"
-  echo "Android's sources. Not an official Android build. The complete source of these files, with the"
-  echo "changes made to it and the build scripts, is"
+  if [[ $host == linux-* ]]; then
+    echo "Android's sources. Not an official Android build. The source of these files but for the four"
+    echo "libraries named at the end, which are linked into them, with the changes made to it and the"
+    echo "build scripts, is"
+  else
+    echo "Android's sources. Not an official Android build. The complete source of these files, with the"
+    echo "changes made to it and the build scripts, is"
+  fi
   echo
   echo "  https://github.com/auto-mobile-oss/host-art/tree/$release"
   echo
@@ -83,9 +121,27 @@ cp "$here/../LICENSES/Apache-2.0.txt" "$top/LICENSES/simee.Apache-2.0.txt"
   echo "https://android.googlesource.com/platform/:"
   echo
   grep -v '^\(#\|base \|$\)' "$here/sources.txt"
+  if [[ $host == linux-* ]]; then
+    echo
+    echo "Linked into these files, from the packages of the machine that built them; each one's license"
+    echo "text is the file named, and its source the place named:"
+    for lib in "${linked[@]}"; do
+      IFS='|' read -r pkg what text from <<<"$lib"
+      echo
+      echo "  $what, package $pkg $(dpkg-query -W -f='${Version}' "$pkg")"
+      echo "  license: $text"
+      echo "  source: $from"
+    done
+    echo
+    echo "The license of the LLVM libraries refers to the Apache License 2.0: LLVM.Apache-2.0.txt."
+  fi
 } >"$top/LICENSES/README.txt"
 
-if grep -rlF -e "$dir" -e "${here%/build}/" -e "$HOME" "$top"; then
+# The home directory too, but root's is /root, which ICU's data names hold too (icudt76l/coll/root.res):
+# there a path in it (/root/...) is what is looked for, and a bare /root with nothing after it is not.
+home=$HOME
+[[ $home == /root ]] && home=/root/
+if grep -rlF -e "$dir" -e "${here%/build}/" -e "$home" "$top"; then
   echo "package.sh: the files above name this machine's directories" >&2
   exit 1
 fi

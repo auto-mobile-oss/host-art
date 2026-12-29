@@ -1,3 +1,4 @@
+// Changed by the simee project, 2026-12-28; the changes are in this repository's history.
 /*
  * Copyright (C) 2022 The Android Open Source Project
  *
@@ -31,6 +32,11 @@
 #include <unwindstack/RegsRiscv64.h>
 #include <unwindstack/UcontextRiscv64.h>
 #include <unwindstack/UserRiscv64.h>
+
+// glibc 2.39's <elf.h> has it (NT_RISCV_VECTOR 0x901); Ubuntu 22.04's (2.35) doesn't.
+#ifndef NT_RISCV_VECTOR
+#define NT_RISCV_VECTOR 0x901
+#endif
 
 namespace unwindstack {
 

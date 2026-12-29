@@ -72,6 +72,36 @@
 #ifndef UFFDIO_ZEROPAGE_MODE_MMAP_TRYLOCK
 #define UFFDIO_ZEROPAGE_MODE_MMAP_TRYLOCK (static_cast<uint64_t>(1) << 63)
 #endif
+// UFFDIO_MOVE is in the kernel's headers from Linux 6.8; Ubuntu 22.04's are 5.15. Where the header lacks
+// it, the kernel's definitions (include/uapi/linux/userfaultfd.h of Linux 6.8: UFFD_FEATURE_POISON is
+// 1<<14, UFFD_FEATURE_WP_ASYNC 1<<15, UFFD_FEATURE_MOVE 1<<16; _UFFDIO_MOVE is 0x05; struct uffdio_move
+// is dst, src, len, mode, move), so that the runtime builds there and uses the call when the kernel it
+// runs on has it. Where the header has it (and on Linux only: the macOS shim is no kernel header), the
+// two must agree.
+#ifdef UFFDIO_MOVE
+#ifdef __linux__
+static_assert(UFFD_FEATURE_MOVE == (1 << 16), "UFFD_FEATURE_MOVE is not what Linux 6.8's header says");
+static_assert(UFFDIO_MOVE == _IOWR(UFFDIO, 0x05, struct uffdio_move), "UFFDIO_MOVE is not what Linux 6.8's header says");
+static_assert(UFFDIO_MOVE_MODE_DONTWAKE == (static_cast<uint64_t>(1) << 0), "UFFDIO_MOVE_MODE_DONTWAKE");
+static_assert(UFFDIO_MOVE_MODE_ALLOW_SRC_HOLES == (static_cast<uint64_t>(1) << 1), "UFFDIO_MOVE_MODE_ALLOW_SRC_HOLES");
+static_assert(sizeof(struct uffdio_move) == 5 * sizeof(uint64_t) && offsetof(struct uffdio_move, move) == 4 * sizeof(uint64_t),
+              "struct uffdio_move is not what Linux 6.8's header says");
+#endif
+#else
+#ifndef UFFD_FEATURE_MOVE
+#define UFFD_FEATURE_MOVE (1 << 16)
+#endif
+#define UFFDIO_MOVE_MODE_DONTWAKE (static_cast<uint64_t>(1) << 0)
+#define UFFDIO_MOVE_MODE_ALLOW_SRC_HOLES (static_cast<uint64_t>(1) << 1)
+struct uffdio_move {
+  uint64_t dst;
+  uint64_t src;
+  uint64_t len;
+  uint64_t mode;
+  int64_t move;
+};
+#define UFFDIO_MOVE _IOWR(UFFDIO, 0x05, struct uffdio_move)
+#endif
 #ifdef ART_TARGET_ANDROID
 namespace {
 
