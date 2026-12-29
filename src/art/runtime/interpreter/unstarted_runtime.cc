@@ -2095,7 +2095,7 @@ void UnstartedRuntime::UnstartedJNIStringFillBytesLatin1(Thread* self,
   Handle<mirror::String> h_receiver(hs.NewHandle(
       reinterpret_cast<mirror::String*>(receiver)->AsString()));
   Handle<mirror::ByteArray> h_buffer(hs.NewHandle(
-      reinterpret_cast<mirror::ByteArray*>(args[0])->AsByteArray()));
+      reinterpret_cast32<mirror::ByteArray*>(args[0])->AsByteArray()));
   int32_t index = static_cast<int32_t>(args[1]);
   h_receiver->FillBytesLatin1(h_buffer, index);
 }
@@ -2109,7 +2109,7 @@ void UnstartedRuntime::UnstartedJNIStringFillBytesUTF16(Thread* self,
   Handle<mirror::String> h_receiver(hs.NewHandle(
       reinterpret_cast<mirror::String*>(receiver)->AsString()));
   Handle<mirror::ByteArray> h_buffer(hs.NewHandle(
-      reinterpret_cast<mirror::ByteArray*>(args[0])->AsByteArray()));
+      reinterpret_cast32<mirror::ByteArray*>(args[0])->AsByteArray()));
   int32_t index = static_cast<int32_t>(args[1]);
   h_receiver->FillBytesUTF16(h_buffer, index);
 }
@@ -2128,8 +2128,8 @@ void UnstartedRuntime::UnstartedJNIArrayCreateMultiArray(Thread* self,
                                                          uint32_t* args,
                                                          JValue* result) {
   StackHandleScope<2> hs(self);
-  auto h_class(hs.NewHandle(reinterpret_cast<mirror::Class*>(args[0])->AsClass()));
-  auto h_dimensions(hs.NewHandle(reinterpret_cast<mirror::IntArray*>(args[1])->AsIntArray()));
+  auto h_class(hs.NewHandle(reinterpret_cast32<mirror::Class*>(args[0])->AsClass()));
+  auto h_dimensions(hs.NewHandle(reinterpret_cast32<mirror::IntArray*>(args[1])->AsIntArray()));
   result->SetL(mirror::Array::CreateMultiArray(self, h_class, h_dimensions));
 }
 
@@ -2143,7 +2143,7 @@ void UnstartedRuntime::UnstartedJNIArrayCreateObjectArray(Thread* self,
     ThrowNegativeArraySizeException(length);
     return;
   }
-  ObjPtr<mirror::Class> element_class = reinterpret_cast<mirror::Class*>(args[0])->AsClass();
+  ObjPtr<mirror::Class> element_class = reinterpret_cast32<mirror::Class*>(args[0])->AsClass();
   Runtime* runtime = Runtime::Current();
   ClassLinker* class_linker = runtime->GetClassLinker();
   ObjPtr<mirror::Class> array_class = class_linker->FindArrayClass(self, element_class);

@@ -335,7 +335,8 @@ inline void FaultManager::CheckForUnrecognizedImplicitSuspendCheckInBootImage(
     siginfo_t* siginfo, void* context) {
   CHECK_EQ(kRuntimeQuickCodeISA, InstructionSet::kArm64);
   uintptr_t fault_pc = GetFaultPc(siginfo, context);
-  if (fault_pc == 0u || !IsUint<32>(fault_pc) || !IsAligned<4u>(fault_pc)) {
+  uintptr_t offset = fault_pc - HeapWindowBase();  // simee: the boot image is in the heap window.
+  if (fault_pc == 0u || !IsUint<32>(offset) || !IsAligned<4u>(fault_pc)) {
     return;
   }
   Runtime* runtime = Runtime::Current();
@@ -344,8 +345,8 @@ inline void FaultManager::CheckForUnrecognizedImplicitSuspendCheckInBootImage(
   }
   gc::Heap* heap = runtime->GetHeap();
   if (heap == nullptr ||
-      fault_pc < heap->GetBootImagesStartAddress() ||
-      fault_pc - heap->GetBootImagesStartAddress() >= heap->GetBootImagesSize() ||
+      offset < heap->GetBootImagesStartAddress() ||
+      offset - heap->GetBootImagesStartAddress() >= heap->GetBootImagesSize() ||
       reinterpret_cast<uint32_t*>(fault_pc)[0] != /*LDR x21. [x21]*/ 0xf94002b5u) {
     return;
   }

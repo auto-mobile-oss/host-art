@@ -1287,6 +1287,10 @@ CompiledMethod* OptimizingCompiler::JniCompile(uint32_t access_flags,
     }
   }
 
+  // simee: as in JitCompile, the generic JNI trampoline runs a native method that isn't an intrinsic.
+  if (ART_HEAP_WINDOW) {
+    return nullptr;
+  }
   JniCompiledMethod jni_compiled_method = ArtQuickJniCompileMethod(
       compiler_options, dex_file.GetMethodShortyView(method_idx), access_flags, &allocator);
   MaybeRecordStat(compilation_stats_.get(), MethodCompilationStat::kCompiledNativeStub);

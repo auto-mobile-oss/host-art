@@ -1,3 +1,4 @@
+// Changed by the simee project, 2026-12-28; the changes are in this repository's history.
 /*
  * Copyright (C) 2008 The Android Open Source Project
  *
@@ -739,7 +740,9 @@ class Heap {
 
   // Check if a pointer points to a boot image.
   bool IsBootImageAddress(const void* p) const {
-    return reinterpret_cast<uintptr_t>(p) - boot_images_start_address_ < boot_images_size_;
+    // simee: the start is an offset into the heap window.
+    return reinterpret_cast<uintptr_t>(p) - HeapWindowBase() - boot_images_start_address_ <
+           boot_images_size_;
   }
 
   space::DlMallocSpace* GetDlMallocSpace() const {

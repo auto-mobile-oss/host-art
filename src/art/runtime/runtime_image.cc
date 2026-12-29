@@ -1,3 +1,4 @@
+// Changed by the simee project, 2026-12-29; the changes are in this repository's history.
 /*
  * Copyright (C) 2022 The Android Open Source Project
  *
@@ -1875,6 +1876,12 @@ static bool EnsureDirectoryExists(const std::string& directory, std::string* err
 }
 
 bool RuntimeImage::WriteImageToDisk(std::string* error_msg) {
+  if (ART_HEAP_WINDOW) {
+    // simee: the helper takes addresses of the heap for 32-bit numbers, so it finds nothing in the boot image and
+    // copies classes until its stack is full.
+    *error_msg = "No app image of a run whose heap is in a window";
+    return false;
+  }
   gc::Heap* heap = Runtime::Current()->GetHeap();
   if (!heap->HasBootImageSpace()) {
     *error_msg = "Cannot generate an app image without a boot image";

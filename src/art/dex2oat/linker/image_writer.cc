@@ -1,3 +1,4 @@
+// Changed by the simee project, 2026-12-28; the changes are in this repository's history.
 /*
  * Copyright (C) 2011 The Android Open Source Project
  *
@@ -3800,7 +3801,8 @@ ImageWriter::ImageWriter(const CompilerOptions& compiler_options,
               (compiler_options_.IsBootImage() || compiler_options_.IsBootImageExtension())),
       boot_image_begin_(Runtime::Current()->GetHeap()->GetBootImagesStartAddress()),
       boot_image_size_(Runtime::Current()->GetHeap()->GetBootImagesSize()),
-      global_image_begin_(reinterpret_cast<uint8_t*>(image_begin)),
+      // simee: in the heap window. An image holds its own native addresses as 64 bits.
+      global_image_begin_(reinterpret_cast32<uint8_t*>(dchecked_integral_cast<uint32_t>(image_begin))),
       image_objects_offset_begin_(0),
       image_infos_(oat_filenames.size()),
       jni_stub_map_(JniStubKeyHash(compiler_options.GetInstructionSet()),
