@@ -12,7 +12,7 @@ dir=$(cd "${1:?usage: smoke.sh <work dir> [runtime]}" && pwd)
 art=$(cd "${2:-$dir/out}" && pwd)
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
-javac --release 17 -nowarn -d "$tmp" "$here/Hello.java" "$here/Hot.java" "$here/Idle.java"
+javac --release 17 -nowarn -d "$tmp" "$here/Hello.java" "$here/Hot.java" "$here/Idle.java" "$here/Started.java"
 java -cp "$dir/r8-9.6.3.jar" com.android.tools.r8.D8 --min-api 36 --output "$tmp" "$tmp"/*.class
 got=$("$here/../run.sh" "$art" -cp "$tmp/classes.dex" Hello 2>"$tmp/err") || {
   cat "$tmp/err" >&2
@@ -95,11 +95,13 @@ if [[ $(uname -s) == Darwin ]]; then
   mkdir -p "$tmp/image/arm64" "$tmp/data"
   jar=$art/framework/core-all.jar
   root=$art/root
-  ANDROID_DATA=$tmp/data ANDROID_ROOT=$root/system ANDROID_I18N_ROOT=$root/i18n ANDROID_ART_ROOT=$root/art ANDROID_TZDATA_ROOT=$root/tzdata \
-    "$art/bin/dex2oat" --runtime-arg -Xms64m --runtime-arg -Xmx1024m --runtime-arg "-Xbootclasspath:$jar" \
-    --runtime-arg "-Xbootclasspath-locations:$jar" "--dex-file=$jar" "--dex-location=$jar" "--image=$tmp/image/arm64/boot.art" \
-    "--oat-file=$tmp/image/arm64/boot.oat" "--oat-location=$tmp/image/boot.oat" --base=0x60000000 --instruction-set=arm64 \
-    --no-watch-dog "--android-root=$root/system" --compiler-filter=speed 2>"$tmp/err" || {
+  dex2oat() {
+    ANDROID_DATA=$tmp/data ANDROID_ROOT=$root/system ANDROID_I18N_ROOT=$root/i18n ANDROID_ART_ROOT=$root/art ANDROID_TZDATA_ROOT=$root/tzdata \
+      "$art/bin/dex2oat" --runtime-arg -Xms64m --runtime-arg -Xmx1024m --runtime-arg "-Xbootclasspath:$jar" \
+      --runtime-arg "-Xbootclasspath-locations:$jar" --instruction-set=arm64 --no-watch-dog "--android-root=$root/system" "$@"
+  }
+  dex2oat "--dex-file=$jar" "--dex-location=$jar" "--image=$tmp/image/arm64/boot.art" \
+    "--oat-file=$tmp/image/arm64/boot.oat" "--oat-location=$tmp/image/boot.oat" --base=0x60000000 --compiler-filter=speed 2>"$tmp/err" || {
     tail -50 "$tmp/err" >&2
     exit 1
   }
@@ -113,6 +115,21 @@ if [[ $(uname -s) == Darwin ]]; then
   if [[ $(grep -E ' ok$' "$tmp/imaged") != "$(grep -E ' ok$' <<<"$got")" ]]; then
     diff <(echo "$got") "$tmp/imaged" >&2 || true
     echo "smoke.sh: a run from a boot image answers otherwise" >&2
+    exit 1
+  fi
+  # An app that says its start is over goes on. ART thinks of a snapshot of its classes only if it knows them for checked:
+  # what `dex2oat` found about them is beside the app.
+  (cd "$tmp" && zip -q -0 started.jar classes.dex)
+  dex2oat --runtime-arg -Xnorelocate "--boot-image=$tmp/image/boot.art" "--dex-file=$tmp/started.jar" "--dex-location=$tmp/started.jar" \
+    "--oat-file=$tmp/started.odex" "--output-vdex=$tmp/primary.vdex" --compiler-filter=verify --copy-dex-files=false 2>"$tmp/err" || {
+    tail -50 "$tmp/err" >&2
+    exit 1
+  }
+  (cd "$tmp" && zip -q -0 started.dm primary.vdex)
+  if ! "$here/../run.sh" "$art" -Xnorelocate "-Ximage:$tmp/image/boot.art" -cp "$tmp/started.jar" Started >"$tmp/started" 2>"$tmp/err" ||
+    ! grep -q '^started ok$' "$tmp/started"; then
+    tail -50 "$tmp/err" >&2
+    echo "smoke.sh: a run from a boot image ends when its start is over" >&2
     exit 1
   fi
   # Without its files, a run starts as before.
