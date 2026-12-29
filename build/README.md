@@ -116,7 +116,7 @@ libc++, libc++abi, libunwind and libcap are linked in (`-static-libstdc++` in `o
 clang with libc++ means libc++; `-l:libcap.a`), so `package.sh` puts their license texts, taken from the
 installed packages, into `LICENSES/` and names their versions and sources in `LICENSES/README.txt`; it fails without them.
 `smoke/gc-linux.sh <dir> [runtime]` makes the collector compact and says which collector ran and whether
-this kernel's `UFFDIO_MOVE` was used (it must be from Linux 6.8). A clean build takes about 20 minutes on 4 cores. The archive is 28.6 MB, 69 MB
+this kernel's `UFFDIO_MOVE` was used (ART uses it from 6.12.20, 6.13.8 or 6.14). A clean build takes about 20 minutes on 4 cores. The archive is 28.6 MB, 69 MB
 unpacked, and the same files pack to the same archive. Like the Mac's, layoutlib 16.0.1's Linux library lacks
 the natives of `Binder`, `MessageQueue`, `Parcel`, `PerfettoTrace$Category`, `PerfettoTrackEventExtra`,
 `Process` and `Trace`: `natives/` supplies them, as `lib/libsimee_natives.so`.
