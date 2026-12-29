@@ -90,4 +90,35 @@ if [[ $(uname -s) == Darwin ]]; then
     exit 1
   fi
   echo "memory given back ok (${left}B)"
+
+  # The compiler makes a boot image of the core library, and a run starts from it with the same answers.
+  mkdir -p "$tmp/image/arm64" "$tmp/data"
+  jar=$art/framework/core-all.jar
+  root=$art/root
+  ANDROID_DATA=$tmp/data ANDROID_ROOT=$root/system ANDROID_I18N_ROOT=$root/i18n ANDROID_ART_ROOT=$root/art ANDROID_TZDATA_ROOT=$root/tzdata \
+    "$art/bin/dex2oat" --runtime-arg -Xms64m --runtime-arg -Xmx1024m --runtime-arg "-Xbootclasspath:$jar" \
+    --runtime-arg "-Xbootclasspath-locations:$jar" "--dex-file=$jar" "--dex-location=$jar" "--image=$tmp/image/arm64/boot.art" \
+    "--oat-file=$tmp/image/arm64/boot.oat" "--oat-location=$tmp/image/boot.oat" --base=0x60000000 --instruction-set=arm64 \
+    --no-watch-dog "--android-root=$root/system" --compiler-filter=speed 2>"$tmp/err" || {
+    tail -50 "$tmp/err" >&2
+    exit 1
+  }
+  from_image() { "$here/../run.sh" "$art" -Xnorelocate "-Ximage:$tmp/image/$1" -verbose:image -cp "$tmp/classes.dex" Hello >"$tmp/imaged" 2>"$tmp/err"; }
+  if ! from_image boot.art || grep -q 'Could not create image space' "$tmp/err" || ! grep -q 'LoadFromSystem' "$tmp/err" "$tmp/imaged"; then
+    tail -50 "$tmp/err" >&2
+    echo "smoke.sh: no run from a boot image" >&2
+    exit 1
+  fi
+  # The first line has the time it took.
+  if [[ $(grep -E ' ok$' "$tmp/imaged") != "$(grep -E ' ok$' <<<"$got")" ]]; then
+    diff <(echo "$got") "$tmp/imaged" >&2 || true
+    echo "smoke.sh: a run from a boot image answers otherwise" >&2
+    exit 1
+  fi
+  # Without its files, a run starts as before.
+  if ! from_image missing.art || ! grep -q '^hello ' "$tmp/imaged"; then
+    echo "smoke.sh: a run whose boot image is missing doesn't start" >&2
+    exit 1
+  fi
+  echo "boot image ok"
 fi

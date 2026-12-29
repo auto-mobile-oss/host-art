@@ -21,7 +21,8 @@ section 10.
 - `shims/`: headers for what this build leaves out (Rust demangling, `<stdatomic.h>` for C++).
 - `build.sh <dir>`: generate, ninja, the boot jar. `run.sh <dir>/out [args]` runs dalvikvm with it;
   `smoke/smoke.sh <dir>` compiles `smoke/Hello.java` and `smoke/Hot.java` and checks what they print,
-  the second one interpreted and compiled.
+  the second one interpreted and compiled. On macOS it also has `dex2oat` make a boot image of the
+  core library and starts from it.
 - `package.sh <dir> <release> <out dir>`: packs what a run loads as the archive simee installs, the
   same archive for the same files, with the licenses and none of the build machine's paths.
 
@@ -33,6 +34,13 @@ it (truncate to compress, OR the base back to decompress; `reinterpret_cast32` a
 `PtrCompression` in `casts.h`). On Linux, `HOST_ART_CFLAGS=-DART_HEAP_WINDOW=1` builds the same:
 Hello and simee's `scripts/host-art/framework-smoke.sh` give the same results as without it (19 of 20 calls), the heap above
 4 GB.
+
+Boot images on macOS: the archive has `bin/dex2oat`, ART's compiler, and no image. simee makes one on the
+user's own machine, for the framework it runs, and passes it with `-Xnorelocate -Ximage:`. An image's
+addresses are offsets into the heap window, like every reference; `--base` is such an offset. Native methods
+in an image go through ART's generic trampoline, and ART's own ELF loader maps the `.oat` file, which macOS's
+`dlopen` can't. The compiler is under the Apache License 2.0 like the rest of ART, and is linked from
+repositories whose licenses the archive has already.
 
 The interpreter there is nterp, ART's assembly one (arm64 only).
 MemMap first tries one fixed address for the window (`kHeapWindowFixedBase`, 2 TB), so `WINDOW_REF`,

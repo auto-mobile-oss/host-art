@@ -25,8 +25,11 @@ esac
 # The oldest macOS the result runs on. Without it that is the version of the SDK it is built with.
 [[ $os == darwin ]] && export MACOSX_DEPLOYMENT_TARGET=${MACOSX_DEPLOYMENT_TARGET:-15.0}
 tree=$(cd "$here/../src" && pwd)
+modules=(dalvikvm libjavacore libopenjdk libopenjdkjvm libicu_jni libjavacrypto)
+# The compiler, with which simee makes a boot image on the user's own Mac.
+[[ $os == darwin ]] && modules+=(dex2oat)
 python3 -I "$here/gen.py" --tree "$tree" --out "$dir/out" --os "$os" --arch "$arch" \
-  dalvikvm libjavacore libopenjdk libopenjdkjvm libicu_jni libjavacrypto | { grep -v '^skipping' || true; } # gen.py's failure still fails the build
+  "${modules[@]}" | { grep -v '^skipping' || true; } # gen.py's failure still fails the build
 ninja -C "$dir/out"
 
 # R8 for D8 (Java 21 class files need a newer D8 than AOSP's prebuilt at the tag).
