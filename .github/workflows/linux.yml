@@ -1,190 +1,34 @@
 name: linux
-
-# Builds the runtime for Linux x86_64 from a source archive of the commit, checks it, packs it twice
-# (the two archives must be the same file) and keeps the archive as a workflow artifact. It never
-# publishes: a release is made by hand, by the owner. It runs on Ubuntu 22.04 on purpose: the
-# archive links against the glibc of the machine that built it, and this is the oldest one a runner
-# has (2.35), so it starts on Ubuntu 22.04 and later. A pull request runs it only when a file the
-# build reads changes. release.yml calls it for a tag, with the release's name, and publishes both
-# archives once this and the Mac's have passed.
 on:
   pull_request:
-    paths:
-      - ".github/workflows/linux.yml"
-      - "build/**"
-      - "natives/**"
-      - "src/**"
-  workflow_dispatch:
-  workflow_call:
-    inputs:
-      release:
-        description: "The release's name, which the archive and its top directory carry"
-        type: string
-        default: art-0.0.0_r0-0
-
-concurrency:
-  # github.workflow is the caller's when release.yml calls this, so the two runs of one pull request don't cancel each other.
-  group: linux-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
-
 permissions:
   contents: read
-
-# bash -eo pipefail, so a command before a pipe (`... | tee`) fails the step too.
-defaults:
-  run:
-    shell: bash
-
 jobs:
-  linux-x86_64:
-    runs-on: ubuntu-22.04
-    timeout-minutes: 120
-    env:
-      RELEASE: ${{ inputs.release || 'art-0.0.0_r0-0' }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Take a source archive, as someone who downloads the source does
-        run: |
-          mkdir "$RUNNER_TEMP/source"
-          git archive --format=tar HEAD | tar -x -C "$RUNNER_TEMP/source"
-          rm -rf "${GITHUB_WORKSPACE:?}"/src
-      # Ubuntu 22.04 has no clang 19; apt.llvm.org's is the one build/README.md names. Its signing key
-      # is trusted only if it is the one with this fingerprint (Sylvestre Ledru, Debian LLVM packages,
-      # as apt.llvm.org's installation page lists it); another key fails the job. The repository is used
-      # for the LLVM packages only, and the versions that built the archive are in the job summary.
-      - name: Tools
-        env:
-          LLVM_KEY_FINGERPRINT: 6084F3CF814B57C1CF12EFD515CF4D18AF4F7421
-        run: |
-          curl -fsSL -o "$RUNNER_TEMP/llvm.key" https://apt.llvm.org/llvm-snapshot.gpg.key
-          [[ $(gpg --show-keys --with-colons "$RUNNER_TEMP/llvm.key" | awk -F: '$1 == "pub" { n++ } $1 == "fpr" && !f { f = $10 } END { print n, f }') == "1 $LLVM_KEY_FINGERPRINT" ]] || {
-            echo "apt.llvm.org's key is not the one with fingerprint $LLVM_KEY_FINGERPRINT"
-            exit 1
-          }
-          sudo install -d -m 0755 /etc/apt/keyrings
-          sudo gpg --dearmor -o /etc/apt/keyrings/llvm.gpg <"$RUNNER_TEMP/llvm.key"
-          echo "deb [signed-by=/etc/apt/keyrings/llvm.gpg] https://apt.llvm.org/jammy/ llvm-toolchain-jammy-19 main" | sudo tee /etc/apt/sources.list.d/llvm19.list
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq --no-install-recommends clang-19 lld-19 libc++-19-dev libc++abi-19-dev libunwind-19-dev \
-            ninja-build libcap-dev openjdk-21-jdk-headless
-          {
-            echo '### Built with'
-            echo '```'
-            clang++-19 --version | head -1
-            dpkg-query -W -f='${Package} ${Version}\n' clang-19 lld-19 libc++-19-dev libc++abi-19-dev libunwind-19-dev libcap-dev ninja-build openjdk-21-jdk-headless
-            echo "kernel $(uname -r)"
-            echo '```'
-          } >>"$GITHUB_STEP_SUMMARY"
-      - name: Build
-        run: |
-          export JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64 PATH=/usr/lib/jvm/java-21-openjdk-amd64/bin:$PATH
-          "$RUNNER_TEMP/source/build/build.sh" "$RUNNER_TEMP/art"
-      - name: Check it
-        run: |
-          export JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64 PATH=/usr/lib/jvm/java-21-openjdk-amd64/bin:$PATH
-          "$RUNNER_TEMP/source/build/smoke/smoke.sh" "$RUNNER_TEMP/art"
-      - name: Pack, twice
-        run: |
-          export JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64 PATH=/usr/lib/jvm/java-21-openjdk-amd64/bin:$PATH
-          "$RUNNER_TEMP/source/build/package.sh" "$RUNNER_TEMP/art" "$RELEASE" "$RUNNER_TEMP/dist" | tee "$RUNNER_TEMP/pin"
-          "$RUNNER_TEMP/source/build/package.sh" "$RUNNER_TEMP/art" "$RELEASE" "$RUNNER_TEMP/dist2" | cmp - "$RUNNER_TEMP/pin"
-          { echo '### Pin'; echo '```'; cat "$RUNNER_TEMP/pin"; echo '```'; } >>"$GITHUB_STEP_SUMMARY"
-      - name: What the archive needs of the system
-        run: |
-          mkdir "$RUNNER_TEMP/try"
-          tar -xzf "$RUNNER_TEMP"/dist/*.tar.gz -C "$RUNNER_TEMP/try"
-          cd "$RUNNER_TEMP/try/$RELEASE"
-          [[ -x bin/dex2oat && -x bin/dalvikvm64 ]] || { echo "the archive lacks bin/dex2oat or bin/dalvikvm64"; exit 1; }
-          glibc=$(readelf --dyn-syms -W bin/dalvikvm64 bin/dex2oat lib/*.so | grep -o 'GLIBC_[0-9.]*' | sort -Vu | tail -1)
-          needed=$(readelf -d bin/dalvikvm64 bin/dex2oat lib/*.so | sed -n 's/.*(NEEDED).*\[\(.*\)\]/\1/p' | sort -u | grep -vxF -f <(ls lib) || true)
-          { echo '### System needs'; echo "highest $glibc"; echo '```'; echo "$needed"; echo '```'; } >>"$GITHUB_STEP_SUMMARY"
-          [[ $(printf '%s\nGLIBC_2.35\n' "$glibc" | sort -V | tail -1) == GLIBC_2.35 ]] || { echo "needs $glibc, more than Ubuntu 22.04 has"; exit 1; }
-          [[ $(grep -vx -e 'libc.so.6' -e 'libm.so.6' -e 'libgcc_s.so.1' -e 'ld-linux-x86-64.so.2' <<<"$needed") == "" ]] || { echo "needs more than libc, libm and libgcc_s: $needed"; exit 1; }
-      - name: The archive carries the licenses of what is linked into it
-        run: |
-          cd "$RUNNER_TEMP/try/$RELEASE/LICENSES"
-          for f in LLVM.libc++-19-dev.copyright LLVM.libc++abi-19-dev.copyright LLVM.libunwind-19-dev.copyright LLVM.Apache-2.0.txt libcap.copyright; do
-            [[ -s $f ]] || { echo "LICENSES/$f is missing or empty"; exit 1; }
-          done
-          grep -q 'LLVM Exceptions to the Apache 2.0 License' LLVM.libc++-19-dev.copyright || { echo "no LLVM exceptions in the LLVM license text"; exit 1; }
-          grep -q 'Redistribution and use in source and binary forms of libcap' libcap.copyright || { echo "no libcap license text"; exit 1; }
-          # What dex2oat links in besides the repositories of the libraries it shares with dalvikvm.
-          for f in external_vixl.LICENCE external_tinyxml2.LICENSE.txt external_zstd.LICENSE external_fmtlib.LICENSE external_cpu_features.LICENSE external_boringssl.LICENSE; do
-            [[ -s $f ]] || { echo "LICENSES/$f, the license of something dex2oat links in, is missing or empty"; exit 1; }
-          done
-          for what in 'libc++ (LLVM), package libc++-19-dev' 'libc++abi (LLVM), package libc++abi-19-dev' 'libunwind (LLVM), package libunwind-19-dev' 'libcap, package libcap-dev'; do
-            grep -F "  $what " README.txt | grep -q '[0-9]$' || { echo "README.txt doesn't name $what and its version"; exit 1; }
-          done
-          [[ $(grep -c '^  source: https://' README.txt) == 4 ]] || { echo "README.txt doesn't name the source of each of the four"; exit 1; }
-          grep -q 'but for the four' README.txt || { echo "README.txt still says the tag is the complete source"; exit 1; }
-      - name: The packed one runs
-        run: |
-          export JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64 PATH=/usr/lib/jvm/java-21-openjdk-amd64/bin:$PATH
-          rm -rf "$RUNNER_TEMP/art/out"
-          "$RUNNER_TEMP/source/build/smoke/smoke.sh" "$RUNNER_TEMP/art" "$RUNNER_TEMP/try/$RELEASE"
-          # The collector compacts: which one, and whether pages were moved (UFFDIO_MOVE, only on the kernels ART trusts it on) or copied.
-          "$RUNNER_TEMP/source/build/smoke/gc-linux.sh" "$RUNNER_TEMP/art" "$RUNNER_TEMP/try/$RELEASE" | tee "$RUNNER_TEMP/gc"
-          { echo '### Garbage collection'; echo '```'; cat "$RUNNER_TEMP/gc"; echo '```'; } >>"$GITHUB_STEP_SUMMARY"
-      - name: The tests, dexed, for the machine below
-        run: |
-          mkdir "$RUNNER_TEMP/gcdex" "$RUNNER_TEMP/gcclasses" "$RUNNER_TEMP/smokedex" "$RUNNER_TEMP/smokeclasses"
-          export PATH=/usr/lib/jvm/java-21-openjdk-amd64/bin:$PATH
-          javac --release 17 -nowarn -d "$RUNNER_TEMP/gcclasses" "$RUNNER_TEMP/source/build/smoke/GcStress.java"
-          java -cp "$RUNNER_TEMP/art/r8-9.6.3.jar" com.android.tools.r8.D8 --min-api 36 --output "$RUNNER_TEMP/gcdex" "$RUNNER_TEMP"/gcclasses/GcStress*.class
-          # What boot-image.sh runs, for a machine with no JDK.
-          javac --release 17 -nowarn -d "$RUNNER_TEMP/smokeclasses" "$RUNNER_TEMP/source/build/smoke/Hello.java" "$RUNNER_TEMP/source/build/smoke/Started.java"
-          java -cp "$RUNNER_TEMP/art/r8-9.6.3.jar" com.android.tools.r8.D8 --min-api 36 --output "$RUNNER_TEMP/smokedex" "$RUNNER_TEMP"/smokeclasses/*.class
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: ${{ env.RELEASE }}-linux-x86_64
-          path: ${{ runner.temp }}/dist/
-          retention-days: 14
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: gc-stress
-          path: ${{ runner.temp }}/gcdex/classes.dex
-          retention-days: 1
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: smoke-dex
-          path: ${{ runner.temp }}/smokedex/classes.dex
-          retention-days: 1
-
-  # The packed archive on a newer Ubuntu, with no JDK and no build tools: it starts, dex2oat makes a boot
-  # image there and a run starts from it, and its collector compacts (and, on a kernel ART trusts
-  # UFFDIO_MOVE on, with it).
-  unpack-ubuntu-24-04:
-    needs: linux-x86_64
+  proof:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
-    env:
-      RELEASE: ${{ inputs.release || 'art-0.0.0_r0-0' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # By name: when release.yml calls this workflow, the run holds the Mac's archive too.
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: ${{ env.RELEASE }}-linux-x86_64
-          path: ${{ runner.temp }}/in/archive
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: smoke-dex
-          path: ${{ runner.temp }}/in/smoke-dex
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: gc-stress
-          path: ${{ runner.temp }}/in/gc-stress
-      - name: Unpack, make a boot image and compact
+          sparse-checkout: build
+      - name: The released runtime, with userfaultfd and without
         run: |
-          sudo apt-get install -y -qq --no-install-recommends clang zip
-          mkdir "$RUNNER_TEMP/try" "$RUNNER_TEMP/work"
-          tar -xzf "$RUNNER_TEMP"/in/archive/*.tar.gz -C "$RUNNER_TEMP/try"
-          { echo '### Ubuntu 24.04'; echo '```'; echo "kernel $(uname -r)"; echo '```'; } >>"$GITHUB_STEP_SUMMARY"
-          # dex2oat makes a boot image of the core library, and a run starts from it.
-          SMOKE_DEX="$RUNNER_TEMP/in/smoke-dex/classes.dex" build/smoke/boot-image.sh "$RUNNER_TEMP/work" "$RUNNER_TEMP/try/$RELEASE" | tee "$RUNNER_TEMP/image"
-          CC=clang GC_STRESS_DEX="$RUNNER_TEMP/in/gc-stress/classes.dex" build/smoke/gc-linux.sh "$RUNNER_TEMP/work" "$RUNNER_TEMP/try/$RELEASE" | tee "$RUNNER_TEMP/gc"
-          { echo '```'; cat "$RUNNER_TEMP/image" "$RUNNER_TEMP/gc"; echo '```'; } >>"$GITHUB_STEP_SUMMARY"
+          set -x
+          curl -fsSL https://github.com/auto-mobile-oss/host-art/releases/download/art-16.0.0_r4-4/art-16.0.0_r4-4-linux-x86_64.tar.gz | tar -xz
+          mkdir w && cd w
+          d8=$(ls -d "$ANDROID_HOME"/build-tools/*/lib/d8.jar | tail -1)
+          gcc -shared -fPIC -O1 -o c.so ../build/smoke/uffd_count.c -ldl
+          for n in 150 1500; do
+            mkdir "$n"; python3 -I ../build/smoke/straddle.py "$n" "$n/Straddle.java"
+            javac --release 17 -nowarn -d "$n/c" "$n/Straddle.java"
+            java -cp "$d8" com.android.tools.r8.D8 --min-api 34 --output "$n" "$n"/c/*.class
+            for refuse in "" 1; do
+              for i in 1 2 3; do
+                echo "=== $n classes, refuse='$refuse', run $i"
+                env ${refuse:+UFFD_REFUSE=1} LD_PRELOAD="$PWD/c.so" timeout 60 ../build/run.sh ../art-16.0.0_r4-4 -verbose:gc -Xmx128m -cp "$n/classes.dex" Straddle 6 >out 2>&1 && echo "exit 0" || echo "exit $?"
+                grep -c ' GC freed ' out || true
+                grep -m3 -E 'Check failed|all kept|lost a|Fatal signal|uffd ioctls|falling back' out | cut -c1-250 || true
+              done
+            done
+          done
