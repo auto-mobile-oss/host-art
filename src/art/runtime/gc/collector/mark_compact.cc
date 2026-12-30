@@ -1866,6 +1866,15 @@ void MarkCompact::MoveBlackDensePageForUpdate(uint8_t* page) {
   DCHECK(HasAddress(to_page, moving_space_begin_, black_dense_end_));
   size_t idx = DivideByPageSize(to_page - moving_space_begin_);
   DCHECK_LT(idx, moving_first_objs_count_);
+  if (uffd_ == kFallbackMode) {
+    // Without userfaultfd there is nothing to map a page with, and no need to: the from-space page is
+    // still whole, since only MOVE takes pages away. The caller reads words of a class in to-space that
+    // are no references, so a plain copy has them. CompactMovingSpace() writes the page itself, with its
+    // references updated, when it gets there; if it was there before, it updated the from-space page
+    // too, and this copies the same bytes again.
+    memcpy(to_page, page, gPageSize);
+    return;
+  }
   mirror::Object* first_obj = first_objs_moving_space_[idx].AsMirrorPtr();
   // If we are claiming that the page has part of an object on it, then its
   // first-obj should not be null.
