@@ -79,7 +79,8 @@ dex2oat --runtime-arg -Xnorelocate "--boot-image=$tmp/image/boot.art" "--dex-fil
   exit 1
 }
 (cd "$tmp" && zip -q -0 started.dm primary.vdex)
-if ! "$here/../run.sh" "$art" -Xnorelocate "-Ximage:$tmp/image/boot.art" -cp "$tmp/started.jar" Started >"$tmp/started" 2>"$tmp/err" ||
+# ART may write an app image of the classes it knows, to a path beside where it runs.
+if ! (cd "$tmp" && "$here/../run.sh" "$art" -Xnorelocate "-Ximage:$tmp/image/boot.art" -cp "$tmp/started.jar" Started) >"$tmp/started" 2>"$tmp/err" ||
   ! grep -q '^started ok$' "$tmp/started"; then
   tail -50 "$tmp/err" >&2
   echo "boot-image.sh: a run from a boot image ends when its start is over" >&2
