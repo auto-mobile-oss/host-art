@@ -21,8 +21,9 @@ section 10.
 - `shims/`: headers for what this build leaves out (Rust demangling, `<stdatomic.h>` for C++).
 - `build.sh <dir>`: generate, ninja, the boot jar. `run.sh <dir>/out [args]` runs dalvikvm with it;
   `smoke/smoke.sh <dir>` compiles `smoke/Hello.java` and `smoke/Hot.java` and checks what they print,
-  the second one interpreted and compiled. On macOS it also has `dex2oat` make a boot image of the
-  core library and starts from it.
+  the second one interpreted and compiled. Then `smoke/boot-image.sh` has `dex2oat` make a boot image of
+  the core library, starts from it, and checks that the image was used (`-verbose:image` says it loaded
+  one, and doesn't for a missing one).
 - `package.sh <dir> <release> <out dir>`: packs what a run loads as the archive simee installs, the
   same archive for the same files, with the licenses and none of the build machine's paths.
 
@@ -35,12 +36,16 @@ it (truncate to compress, OR the base back to decompress; `reinterpret_cast32` a
 Hello and simee's `scripts/host-art/framework-smoke.sh` give the same results as without it (19 of 20 calls), the heap above
 4 GB.
 
-Boot images on macOS: the archive has `bin/dex2oat`, ART's compiler, and no image. simee makes one on the
+Boot images: the archive has `bin/dex2oat`, ART's compiler, and no image. simee makes one on the
 user's own machine, for the framework it runs, and passes it with `-Xnorelocate -Ximage:`. An image's
 addresses are offsets into the heap window, like every reference; `--base` is such an offset. Native methods
 in an image go through ART's generic trampoline, and ART's own ELF loader maps the `.oat` file, which macOS's
 `dlopen` can't. The compiler is under the Apache License 2.0 like the rest of ART, and is linked from
-repositories whose licenses the archive has already.
+repositories whose licenses the archive has already. On Linux x86_64 it is built from the same sources with
+the x86-64 code generator (`codegen` in `overrides.json`) and nothing changed in them: it makes an image of the
+core library in a few seconds, and a start from it is faster than from the jar's dex. `smoke/boot-image.sh`
+runs on the build, on the unpacked archive on Ubuntu 22.04 and, with a prebuilt `classes.dex` and no JDK
+(`SMOKE_DEX`), on Ubuntu 24.04.
 
 The interpreter there is nterp, ART's assembly one (arm64 only).
 MemMap first tries one fixed address for the window (`kHeapWindowFixedBase`, 2 TB), so `WINDOW_REF`,
@@ -118,14 +123,13 @@ of its 20 API calls work (Log, Parcel, Matrix, Path, Bitmap, Canvas, Paint text;
 doesn't yet), which R8's host ART 15 couldn't run.
 
 Linux x86_64 (2026-12-28, Ubuntu 22.04, clang 19 from apt.llvm.org, libc++): `smoke/smoke.sh` passes, on the
-build and on the unpacked archive. Build on 22.04: the archive needs the glibc of the machine that
+build and on the unpacked archive (since 2026-12-30 with a boot image made by `bin/dex2oat`). Build on 22.04: the archive needs the glibc of the machine that
 built it. The archive then needs glibc 2.35 at most, and of the system only libc, libm and libgcc_s:
 libc++, libc++abi, libunwind and libcap are linked in (`-static-libstdc++` in `overrides.json`, which for
 clang with libc++ means libc++; `-l:libcap.a`), so `package.sh` puts their license texts, taken from the
 installed packages, into `LICENSES/` and names their versions and sources in `LICENSES/README.txt`; it fails without them.
 `smoke/gc-linux.sh <dir> [runtime]` makes the collector compact and says which collector ran and whether
-this kernel's `UFFDIO_MOVE` was used (ART uses it from 6.12.20, 6.13.8 or 6.14). A clean build takes about 20 minutes on 4 cores. The archive is 28.6 MB, 69 MB
-unpacked, and the same files pack to the same archive. Like the Mac's, layoutlib 16.0.1's Linux library lacks
+this kernel's `UFFDIO_MOVE` was used (ART uses it from 6.12.20, 6.13.8 or 6.14). A clean build takes about 20 minutes on 4 cores. The archive is 34.3 MB with `bin/dex2oat` (28.6 MB without), 87 MB unpacked, and the same files pack to the same archive. Like the Mac's, layoutlib 16.0.1's Linux library lacks
 the natives of `Binder`, `MessageQueue`, `Parcel`, `PerfettoTrace$Category`, `PerfettoTrackEventExtra`,
 `Process` and `Trace`: `natives/` supplies them, as `lib/libsimee_natives.so`.
 

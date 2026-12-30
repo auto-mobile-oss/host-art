@@ -1,8 +1,9 @@
 name: release
 
-# Builds the runtime for an Apple silicon Mac from a source archive of the commit, checks it, and
-# for a tag publishes it as that tag's release, the one simee installs. A pull request, or a run by
-# hand, builds and checks only. simee pins the release by size and SHA-256: the run's summary has them.
+# Builds the runtime for an Apple silicon Mac and for Linux x86_64 (linux.yml, called with the release's
+# name) from a source archive of the commit, checks both, and for a tag publishes them as that tag's
+# one release, the one simee installs, once both have passed. A pull request, or a run by hand, builds
+# and checks only. simee pins each archive by size and SHA-256: the release's notes have them.
 on:
   push:
     tags: ["art-*"]
@@ -19,8 +20,6 @@ jobs:
   macos-arm64:
     runs-on: macos-26
     timeout-minutes: 120
-    permissions:
-      contents: write # the release, for a tag
     env:
       RELEASE: ${{ github.ref_type == 'tag' && github.ref_name || 'art-0.0.0_r0-0' }}
     steps:
@@ -68,11 +67,58 @@ jobs:
           name: ${{ env.RELEASE }}
           path: ${{ runner.temp }}/dist/
           retention-days: 14
-      - name: Publish the release
-        if: github.ref_type == 'tag'
+
+  # The same steps as linux.yml's own run: it builds, checks and packs on Ubuntu 22.04, and checks the
+  # archive on Ubuntu 24.04.
+  linux-x86_64:
+    uses: ./.github/workflows/linux.yml
+    with:
+      release: ${{ github.ref_type == 'tag' && github.ref_name || 'art-0.0.0_r0-0' }}
+    permissions:
+      contents: read
+
+  # Only for a tag, and only when both archives have passed everything above.
+  publish:
+    if: github.ref_type == 'tag'
+    needs: [macos-arm64, linux-x86_64]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write # the release
+    env:
+      RELEASE: ${{ github.ref_name }}
+    steps:
+      - name: The release name is new
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          printf '%s\n' "Android's runtime for Apple silicon Macs, built by the simee project from Android's sources. Not an official Android build." "" \
-            "The complete source is this tag. The archive's LICENSES/ directory has the licenses." "" '```' "$(cat "$RUNNER_TEMP/pin")" '```' >"$RUNNER_TEMP/notes"
-          gh release create "$RELEASE" --verify-tag --title "$RELEASE" --notes-file "$RUNNER_TEMP/notes" "$RUNNER_TEMP"/dist/*.tar.gz
+          [[ $RELEASE =~ ^art-[0-9]+\.[0-9]+\.[0-9]+_r[0-9]+-[0-9]+$ ]] || { echo "not a release name: $RELEASE"; exit 1; }
+          if gh release view "$RELEASE" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "$RELEASE is published already; use the next number"
+            exit 1
+          fi
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ env.RELEASE }}
+          path: ${{ runner.temp }}/dist/macos
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ env.RELEASE }}-linux-x86_64
+          path: ${{ runner.temp }}/dist/linux
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd "$RUNNER_TEMP/dist"
+          archives=(macos/*.tar.gz linux/*.tar.gz)
+          [[ ${#archives[@]} == 2 && -f ${archives[0]} && -f ${archives[1]} ]] || { echo "expected one archive for each host"; exit 1; }
+          # The pins, as package.sh prints them, from the files that are published.
+          pin() {
+            echo "asset=$(basename "$1")"
+            echo "size=$(wc -c <"$1" | tr -d ' ')"
+            echo "sha256=$(sha256sum "$1" | cut -d' ' -f1)"
+          }
+          printf '%s\n' "Android's runtime for Apple silicon Macs and for Linux x86_64, built by the simee project from Android's sources. Not an official Android build." "" \
+            "The complete source is this tag, but for the four libraries named in the Linux archive's LICENSES/README.txt, which are linked into its files. Each archive's LICENSES/ directory has the licenses." "" \
+            "Apple silicon Macs:" '```' "$(pin macos/*.tar.gz)" '```' "" "Linux x86_64 (glibc 2.35 or later):" '```' "$(pin linux/*.tar.gz)" '```' >"$RUNNER_TEMP/notes"
+          gh release create "$RELEASE" --repo "$GITHUB_REPOSITORY" --verify-tag --title "$RELEASE" --notes-file "$RUNNER_TEMP/notes" macos/*.tar.gz linux/*.tar.gz

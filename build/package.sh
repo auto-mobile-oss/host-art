@@ -4,7 +4,7 @@
 #   build/package.sh <work dir> <release> <out dir>
 #   build/package.sh /tmp/hart art-16.0.0_r4-1 /tmp/hart/dist
 #
-# <out dir>/<release>-<os>-<arch>.tar.gz holds one directory, <release>/: bin/dalvikvm64 (and bin/dex2oat for a Mac), lib/, the
+# <out dir>/<release>-<os>-<arch>.tar.gz holds one directory, <release>/: bin/dalvikvm64 and bin/dex2oat, lib/, the
 # boot jar framework/core-all.jar, the runtime roots under root/, and LICENSES/ with every source
 # repository's license and where its source is. The same files give the same archive. Prints the
 # lines a pin needs (asset, size, sha256). Refuses files that name this machine's directories. Needs
@@ -33,7 +33,7 @@ mkdir -p "$top"/{bin,lib,framework,root/art,root/system,LICENSES}
 
 out=$dir/out
 cp "$out/bin/dalvikvm" "$top/bin/dalvikvm64"
-[[ $host == macos-* ]] && cp "$out/bin/dex2oat" "$top/bin/"
+cp "$out/bin/dex2oat" "$top/bin/"
 # The libraries, and the links ART finds them by (libart.so -> libart.dylib); no static archives.
 find "$out/lib" -maxdepth 1 \( -name '*.dylib' -o -name '*.so' \) -exec cp -R {} "$top/lib/" \;
 cp "$out/framework/core-all.jar" "$top/framework/"

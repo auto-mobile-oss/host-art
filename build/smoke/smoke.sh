@@ -90,52 +90,7 @@ if [[ $(uname -s) == Darwin ]]; then
     exit 1
   fi
   echo "memory given back ok (${left}B)"
-
-  # The compiler makes a boot image of the core library, and a run starts from it with the same answers.
-  mkdir -p "$tmp/image/arm64" "$tmp/data"
-  jar=$art/framework/core-all.jar
-  root=$art/root
-  dex2oat() {
-    ANDROID_DATA=$tmp/data ANDROID_ROOT=$root/system ANDROID_I18N_ROOT=$root/i18n ANDROID_ART_ROOT=$root/art ANDROID_TZDATA_ROOT=$root/tzdata \
-      "$art/bin/dex2oat" --runtime-arg -Xms64m --runtime-arg -Xmx1024m --runtime-arg "-Xbootclasspath:$jar" \
-      --runtime-arg "-Xbootclasspath-locations:$jar" --instruction-set=arm64 --no-watch-dog "--android-root=$root/system" "$@"
-  }
-  dex2oat "--dex-file=$jar" "--dex-location=$jar" "--image=$tmp/image/arm64/boot.art" \
-    "--oat-file=$tmp/image/arm64/boot.oat" "--oat-location=$tmp/image/boot.oat" --base=0x60000000 --compiler-filter=speed 2>"$tmp/err" || {
-    tail -50 "$tmp/err" >&2
-    exit 1
-  }
-  from_image() { "$here/../run.sh" "$art" -Xnorelocate "-Ximage:$tmp/image/$1" -verbose:image -cp "$tmp/classes.dex" Hello >"$tmp/imaged" 2>"$tmp/err"; }
-  if ! from_image boot.art || grep -q 'Could not create image space' "$tmp/err" || ! grep -q 'LoadFromSystem' "$tmp/err" "$tmp/imaged"; then
-    tail -50 "$tmp/err" >&2
-    echo "smoke.sh: no run from a boot image" >&2
-    exit 1
-  fi
-  # The first line has the time it took.
-  if [[ $(grep -E ' ok$' "$tmp/imaged") != "$(grep -E ' ok$' <<<"$got")" ]]; then
-    diff <(echo "$got") "$tmp/imaged" >&2 || true
-    echo "smoke.sh: a run from a boot image answers otherwise" >&2
-    exit 1
-  fi
-  # An app that says its start is over goes on. ART thinks of a snapshot of its classes only if it knows them for checked:
-  # what `dex2oat` found about them is beside the app.
-  (cd "$tmp" && zip -q -0 started.jar classes.dex)
-  dex2oat --runtime-arg -Xnorelocate "--boot-image=$tmp/image/boot.art" "--dex-file=$tmp/started.jar" "--dex-location=$tmp/started.jar" \
-    "--oat-file=$tmp/started.odex" "--output-vdex=$tmp/primary.vdex" --compiler-filter=verify --copy-dex-files=false 2>"$tmp/err" || {
-    tail -50 "$tmp/err" >&2
-    exit 1
-  }
-  (cd "$tmp" && zip -q -0 started.dm primary.vdex)
-  if ! "$here/../run.sh" "$art" -Xnorelocate "-Ximage:$tmp/image/boot.art" -cp "$tmp/started.jar" Started >"$tmp/started" 2>"$tmp/err" ||
-    ! grep -q '^started ok$' "$tmp/started"; then
-    tail -50 "$tmp/err" >&2
-    echo "smoke.sh: a run from a boot image ends when its start is over" >&2
-    exit 1
-  fi
-  # Without its files, a run starts as before.
-  if ! from_image missing.art || ! grep -q '^hello ' "$tmp/imaged"; then
-    echo "smoke.sh: a run whose boot image is missing doesn't start" >&2
-    exit 1
-  fi
-  echo "boot image ok"
 fi
+
+# The compiler makes a boot image of the core library, and a run starts from it.
+SMOKE_DEX=$tmp/classes.dex "$here/boot-image.sh" "$dir" "$art"
