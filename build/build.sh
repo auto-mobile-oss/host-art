@@ -25,9 +25,8 @@ esac
 # The oldest macOS the result runs on. Without it that is the version of the SDK it is built with.
 [[ $os == darwin ]] && export MACOSX_DEPLOYMENT_TARGET=${MACOSX_DEPLOYMENT_TARGET:-15.0}
 tree=$(cd "$here/../src" && pwd)
-modules=(dalvikvm libjavacore libopenjdk libopenjdkjvm libicu_jni libjavacrypto)
-# The compiler, with which simee makes a boot image on the user's own Mac.
-[[ $os == darwin ]] && modules+=(dex2oat)
+# dex2oat is the compiler, with which simee makes a boot image on the user's own machine.
+modules=(dalvikvm dex2oat libjavacore libopenjdk libopenjdkjvm libicu_jni libjavacrypto)
 python3 -I "$here/gen.py" --tree "$tree" --out "$dir/out" --os "$os" --arch "$arch" \
   "${modules[@]}" | { grep -v '^skipping' || true; } # gen.py's failure still fails the build
 ninja -C "$dir/out"

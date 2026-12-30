@@ -28,7 +28,9 @@ Most of them make ART run on macOS arm64, where Android no longer builds it; a f
 
 A release is built from its tag by [`release.yml`](.github/workflows/release.yml), from a source archive of that tag. The tag's source is the complete source of the files in the release. A published release is never replaced.
 
-Releases are for Apple silicon Macs. The scripts also build on Linux x86_64: [`linux.yml`](.github/workflows/linux.yml) builds, checks and packs the archive on Ubuntu 22.04 and keeps it as a workflow artifact; it publishes nothing.
+A release has two archives, one for Apple silicon Macs and one for Linux x86_64 (glibc 2.35 or later). Each holds `bin/dalvikvm64`, `bin/dex2oat` (the compiler, with which simee makes a boot image on the user's own machine) and the libraries they load. The release is created only when both have been built and checked, and its notes have both pins (size and SHA-256).
+
+The Linux archive is built, checked and packed by [`linux.yml`](.github/workflows/linux.yml) on Ubuntu 22.04 and checked on Ubuntu 24.04. A pull request that changes the build runs it and keeps the archive as a workflow artifact; `release.yml` calls it for a tag. Neither publishes anything but a tag's run of `release.yml`.
 
 ## Build it
 
